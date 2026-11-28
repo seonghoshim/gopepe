@@ -1,0 +1,12 @@
+{
+  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y", "import", "vitest"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }]
+  },
+  "env": {
+    "builtin": true
+  }
+}

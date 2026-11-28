@@ -1,16 +1,13 @@
-import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import { baseVitestConfig } from "@gopepe/config/vitest";
+import { defineConfig, mergeConfig } from "vitest/config";
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    tsconfigPaths: true,
-  },
-  test: {
-    environment: "jsdom",
-    include: ["__tests__/**/*.test.{ts,tsx}"],
-    passWithNoTests: false,
-    setupFiles: ["./vitest.setup.ts"],
-    testTimeout: 15000,
-  },
-});
+export default mergeConfig(
+  baseVitestConfig,
+  defineConfig({
+    test: {
+      include: ["__tests__/**/*.test.{ts,tsx}"],
+      passWithNoTests: false,
+      testTimeout: 15000,
+    },
+  }),
+);

@@ -28,6 +28,7 @@
     "tw-animate-css": "catalog:"
   },
   "devDependencies": {
+    "@gopepe/config": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/turbopack": "catalog:",
     "@testing-library/dom": "catalog:",

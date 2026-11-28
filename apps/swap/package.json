@@ -31,6 +31,7 @@
     "wagmi": "^3.7.11"
   },
   "devDependencies": {
+    "@gopepe/config": "workspace:*",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
     "@tailwindcss/turbopack": "catalog:",
