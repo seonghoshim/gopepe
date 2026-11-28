@@ -1,9 +1,17 @@
-name: CI
+name: CI (swap)
 
 on:
   push:
     branches: [main]
+    paths: &paths
+      - "apps/swap/**"
+      - "packages/**"
+      - "bun.lock"
+      - "package.json"
+      - ".nvmrc"
+      - ".github/workflows/ci-swap.yml"
   pull_request:
+    paths: *paths
 
 permissions:
   contents: read
@@ -12,8 +20,12 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    working-directory: apps/swap
+
 jobs:
-  check:
+  swap-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,13 +37,14 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+        working-directory: .
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
 
-  e2e:
+  swap-e2e:
     runs-on: ubuntu-latest
     # 포크 테스트, E2E 빌드·실행, 빌드 결과 검사(빌드 2회)를 한 잡에서 돌린다.
     timeout-minutes: 30
@@ -39,6 +52,7 @@ jobs:
       - name: Require ETH_MAINNET_RPC_URL secret
         env:
           ETH_MAINNET_RPC_URL: ${{ secrets.ETH_MAINNET_RPC_URL }}
+        working-directory: .
         run: |
           if [ -z "${ETH_MAINNET_RPC_URL// /}" ]; then
             echo "::error::ETH_MAINNET_RPC_URL 시크릿이 없거나 비어 있습니다. Ethereum 포크(anvil)에 필요한 Ethereum 메인넷 RPC URL을 저장소 시크릿으로 등록하세요."
@@ -53,6 +67,7 @@ jobs:
           bun-version-file: package.json
       - uses: foundry-rs/foundry-toolchain@v1
       - run: bun install --frozen-lockfile
+        working-directory: .
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:fork
         env:
@@ -65,6 +80,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
-          name: playwright-test-results
-          path: test-results/
+          name: swap-playwright-test-results
+          path: apps/swap/test-results/
           retention-days: 7
