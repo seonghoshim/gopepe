@@ -1,15 +1,10 @@
 "use client";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gopepe/ui/select";
+
 import { RemoteLogo } from "@/components/token-logo";
 import { CHAIN_ICON_URLS } from "@/config/chain-icons";
 import { SUPPORTED_CHAINS, type SupportedChainId, isSupportedChainId } from "@/config/chains";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useSelectedChain } from "@/providers/selected-chain-provider";
 

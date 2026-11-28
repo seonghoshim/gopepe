@@ -3,8 +3,10 @@ import type { NextConfig } from "next";
 // E2E 빌드(NEXT_PUBLIC_E2E_MOCK=1)는 일반 빌드 산출물(.next)과 섞이지 않도록 전용 distDir을 쓴다.
 const isE2eBuild = process.env.NEXT_PUBLIC_E2E_MOCK === "1";
 
-// Tailwind는 PostCSS 대신 Turbopack 로더로 처리한다.
 const baseConfig: NextConfig = {
+  // 공용 UI 패키지는 TSX 소스로 배포하므로 앱 빌드에서 함께 컴파일한다.
+  transpilePackages: ["@gopepe/ui"],
+  // Tailwind는 PostCSS 대신 Turbopack 로더로 처리한다.
   turbopack: {
     rules: {
       "*.css": {

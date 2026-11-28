@@ -1,14 +1,8 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gopepe/ui/select";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { SYMBOLS, SYMBOLS_AS_OF, type SymbolInfo } from "@/lib/symbols";
 
 const SYMBOL_ITEMS = SYMBOLS.map((s) => ({ label: s.symbol, value: s.symbol }));

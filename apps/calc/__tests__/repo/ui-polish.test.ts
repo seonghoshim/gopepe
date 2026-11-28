@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 const PYRAMID_DIR = "components/pyramid";
-const POPUP_FILES = ["components/ui/dialog.tsx", "components/ui/select.tsx"] as const;
+// Select는 공용 패키지 @gopepe/ui로 옮겼다.
+const POPUP_FILES = ["components/ui/dialog.tsx", "../../packages/ui/src/select.tsx"] as const;
 const TRANSITION_FILES = ["components/ui/button.tsx", "components/ui/toggle.tsx"] as const;
 const GLOBALS_CSS = "app/globals.css";
 const SUMMARY_PANEL = "components/pyramid/summary-panel.tsx";
