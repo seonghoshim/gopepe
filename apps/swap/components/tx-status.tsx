@@ -133,12 +133,12 @@ export function TxStatus() {
       className="-mt-6"
     >
       {message !== null && (
-        <div className="mt-3 flex items-start gap-3 rounded-md border border-border bg-field px-4 py-3 text-sm">
+        <div className="mt-3 flex items-start gap-3 rounded-md border border-border bg-muted px-4 py-3 text-sm">
           <StatusIcon status={status} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <p className="text-foreground">{message}</p>
             {balanceDropped && (
-              <p data-testid="tx-balance-notice" className="text-warning">
+              <p data-testid="tx-balance-notice" className="text-warning-foreground">
                 {BALANCE_NOTICE}
               </p>
             )}
@@ -186,7 +186,7 @@ function StatusIcon({ status }: { status: TxStatusView }) {
       return <CircleCheckIcon aria-hidden className={cn(className, "text-primary")} />;
     case "receipt-failed":
     case "replaced":
-      return <InfoIcon aria-hidden className={cn(className, "text-warning")} />;
+      return <InfoIcon aria-hidden className={cn(className, "text-warning-foreground")} />;
     case "none":
       return null;
     default:

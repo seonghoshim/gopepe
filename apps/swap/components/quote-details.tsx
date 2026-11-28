@@ -22,7 +22,7 @@ import { useSwapUsdPrices } from "@/providers/swap-usd-price-provider";
 // 가격 영향 등급별 색(스펙 §1.1). `text-primary`는 `--accent`다.
 const PRICE_IMPACT_SEVERITY_CLASS: Record<PriceImpactSeverity, string> = {
   normal: "text-primary",
-  warning: "text-warning",
+  warning: "text-warning-foreground",
   error: "text-destructive",
 };
 

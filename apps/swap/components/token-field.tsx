@@ -67,7 +67,7 @@ export function TokenField({ side }: { side: SwapSide }) {
     <div
       data-testid="token-field"
       data-side={side}
-      className="flex flex-col gap-3 rounded-md border border-border bg-field p-4"
+      className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4"
     >
       <div className="flex min-h-6 items-center justify-between gap-2 text-sm">
         <label htmlFor={inputId} className="text-muted-foreground">
@@ -118,7 +118,7 @@ export function TokenField({ side }: { side: SwapSide }) {
             value={amountIn}
             disabled={tokenIn === null}
             onChange={(event) => setAmountInput(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent font-mono text-[28px] tabular-nums outline-none placeholder:text-faint disabled:cursor-not-allowed"
+            className="min-w-0 flex-1 bg-transparent font-mono text-[28px] tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
           />
         ) : (
           <div className="relative flex min-w-0 flex-1 items-center">
@@ -135,7 +135,7 @@ export function TokenField({ side }: { side: SwapSide }) {
                   ? formatTokenAmount(amountOutRaw, tokenOut.decimals)
                   : ""
               }
-              className="w-full min-w-0 bg-transparent font-mono text-[28px] text-primary tabular-nums outline-none placeholder:text-faint"
+              className="w-full min-w-0 bg-transparent font-mono text-[28px] text-primary tabular-nums outline-none placeholder:text-muted-foreground"
             />
             {quoteStatus === "loading" && (
               <QuoteSkeleton className="pointer-events-none absolute inset-y-0 left-0 my-auto h-8 w-36" />

@@ -81,7 +81,12 @@ export function NetworkFee() {
       <dl>
         <div className="flex items-center justify-between gap-4">
           <dt className="text-muted-foreground">{`네트워크 수수료(${KIND_LABELS[fee.kind]})`}</dt>
-          <dd className={cn("text-right font-mono tabular-nums", isWarning && "text-warning")}>
+          <dd
+            className={cn(
+              "text-right font-mono tabular-nums",
+              isWarning && "text-warning-foreground",
+            )}
+          >
             {success && (
               <>
                 {`${formatEthFee(success.feeWei)} ETH`}
@@ -102,7 +107,7 @@ export function NetworkFee() {
         </div>
       </dl>
       {success && isWarning && (
-        <p data-testid="network-fee-warning" className="text-warning">
+        <p data-testid="network-fee-warning" className="text-warning-foreground">
           {getWarningText(success.ratioPercent)}
         </p>
       )}
@@ -117,7 +122,7 @@ export function NetworkFee() {
         </p>
       )}
       {fee.ethShortage && (
-        <p data-testid="network-fee-eth-shortage" className="text-warning">
+        <p data-testid="network-fee-eth-shortage" className="text-warning-foreground">
           {ETH_SHORTAGE_TEXT}
         </p>
       )}

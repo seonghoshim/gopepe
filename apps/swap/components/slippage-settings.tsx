@@ -60,7 +60,7 @@ export function SlippageSettings() {
               value={bps}
               data-testid="slippage-option"
               data-slippage-bps={bps}
-              className="flex h-9 cursor-pointer items-center justify-center rounded-sm border border-border bg-field text-sm font-medium text-foreground transition-colors outline-none hover:border-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:hover:border-primary"
+              className="flex h-9 cursor-pointer items-center justify-center rounded-sm border border-border bg-muted text-sm font-medium text-foreground transition-colors outline-none hover:border-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:hover:border-primary"
             >
               {formatSlippageBps(bps)}
             </Radio.Root>

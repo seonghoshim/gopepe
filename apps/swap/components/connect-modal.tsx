@@ -85,7 +85,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
                     aria-busy={pending || undefined}
                     disabled={isPending}
                     onClick={() => handleSelect(connector)}
-                    className="flex w-full items-center gap-3 rounded-md border border-border bg-field p-3 text-left transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:opacity-100"
+                    className="flex w-full items-center gap-3 rounded-md border border-border bg-muted p-3 text-left transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:opacity-100"
                   >
                     <ConnectorIcon name={connector.name} icon={connector.icon} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">

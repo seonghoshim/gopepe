@@ -101,7 +101,7 @@ function TokenModalBody({
 
   return (
     <>
-      <label className="flex h-13 items-center gap-3 rounded-full border border-border bg-field px-4 transition-colors focus-within:border-primary">
+      <label className="flex h-13 items-center gap-3 rounded-full border border-border bg-muted px-4 transition-colors focus-within:border-primary">
         <SearchIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
         <span className="sr-only">토큰 검색</span>
         <input
@@ -112,7 +112,7 @@ function TokenModalBody({
           placeholder="이름 또는 심볼로 검색"
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
       </label>
 
