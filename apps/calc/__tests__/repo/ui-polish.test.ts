@@ -12,7 +12,8 @@ const PYRAMID_DIR = "components/pyramid";
 // Select는 공용 패키지 @gopepe/ui로 옮겼다.
 const POPUP_FILES = ["components/ui/dialog.tsx", "../../packages/ui/src/select.tsx"] as const;
 const TRANSITION_FILES = ["components/ui/button.tsx", "components/ui/toggle.tsx"] as const;
-const GLOBALS_CSS = "app/globals.css";
+// 색 토큰은 공용 테마 @gopepe/ui/theme.css로 옮겼다.
+const GLOBALS_CSS = "../../packages/ui/src/theme.css";
 const SUMMARY_PANEL = "components/pyramid/summary-panel.tsx";
 
 function read(relative: string): string {
