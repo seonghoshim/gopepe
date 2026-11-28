@@ -1,6 +1,6 @@
 # gopepe 모노레포 이전 계획
 
-> 상태: 확정 (2026-11-28)
+> 상태: 확정 (2026-11-28). 1~6단계 완료(PR #1, 2026-11-28). 7~8단계 남음
 
 ## 1. 목표와 결정 사항
 
@@ -314,19 +314,19 @@ swap은 Vercel 연결이 바뀐 상태라서 이 단계의 `main` 머지가 곧 
 
 ## 5. 완료 확인
 
-- [ ] `git log -- apps/swap/<파일>`에서 통합 이전 커밋까지 보인다. calc도 같다.
-- [ ] 태그 `swap-v1.0.0`이 있다.
-- [ ] 루트에서 `bun install` 한 번으로 설치되고, `bun.lock`은 루트에 하나만 있다.
-- [ ] 두 앱 모두 `format:check`, `lint`, `typecheck`, `test`, `test:e2e`, `build`가 통과한다. swap은 `test:fork`와 `check:build`도 통과한다.
-- [ ] catalog에 있는 패키지는 어느 앱에서도 버전을 직접 적지 않는다.
-- [ ] 두 앱이 `select`를 `@gopepe/ui`에서 가져오고, 화면이 전과 같다 (6단계까지 기준).
-- [ ] 두 앱이 `@gopepe/config`의 tsconfig, oxlint, oxfmt, vitest 설정을 쓴다.
-- [ ] GitHub Actions에서 `CI (swap)`과 `CI (calc)`가 통과한다. swap e2e는 새로 등록한 시크릿으로 돈다.
+- [x] `git log -- apps/swap/<파일>`에서 통합 이전 커밋까지 보인다. calc도 같다.
+- [x] 태그 `swap-v1.0.0`이 있다.
+- [x] 루트에서 `bun install` 한 번으로 설치되고, `bun.lock`은 루트에 하나만 있다.
+- [x] 두 앱 모두 `format:check`, `lint`, `typecheck`, `test`, `test:e2e`, `build`가 통과한다. swap은 `test:fork`와 `check:build`도 통과한다.
+- [x] catalog에 있는 패키지는 어느 앱에서도 버전을 직접 적지 않는다.
+- [x] 두 앱이 `select`를 `@gopepe/ui`에서 가져오고, 화면이 전과 같다 (6단계까지 기준). swap select 팝업은 동작 줄이기 설정에서 확대·슬라이드하지 않는다(calc 수정 반영).
+- [x] 두 앱이 `@gopepe/config`의 tsconfig, oxlint, oxfmt, vitest 설정을 쓴다.
+- [x] GitHub Actions에서 `CI (swap)`과 `CI (calc)`가 통과한다. swap e2e는 새로 등록한 시크릿으로 돈다.
 - [ ] 한쪽 앱만 바꾼 PR에서는 그 앱의 워크플로만 돈다.
-- [ ] 두 앱의 dev 서버를 동시에 띄워도 포트가 겹치지 않는다 (3000, 3200).
-- [ ] `https://gopepe-swap.vercel.app`이 새 레포 기준 배포로 정상 응답한다.
-- [ ] 루트에서 `git status`가 깨끗하다 (빌드 결과물이나 `.env.local`이 잡히지 않는다).
-- [ ] 옛 레포 두 개의 README에 새 레포 링크가 있고, 두 레포가 archive돼 있다.
+- [x] 두 앱의 dev 서버를 동시에 띄워도 포트가 겹치지 않는다 (3000, 3200).
+- [x] `https://gopepe-swap.vercel.app`이 새 레포 기준 배포로 정상 응답한다.
+- [x] 루트에서 `git status`가 깨끗하다 (빌드 결과물이나 `.env.local`이 잡히지 않는다).
+- [x] 옛 레포 두 개의 README에 새 레포 링크가 있고, 두 레포가 archive돼 있다.
 - [ ] 두 앱의 `globals.css`가 `@gopepe/ui` 공용 테마를 import하고, 자체 색 팔레트를 정의하지 않는다 (7단계).
 - [ ] swap 코드에 자체 토큰 클래스(`bg-surface`, `text-faint` 등)가 남아 있지 않다 (7단계).
 - [ ] 두 앱 모두 Pretendard로 표시된다 (7단계).
