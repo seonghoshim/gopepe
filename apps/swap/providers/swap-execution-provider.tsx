@@ -219,6 +219,7 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     generationRef.current += 1;
     lockRef.current = false;
+    // oxlint-disable-next-line react/set-state-in-effect -- 계정 변경 시 진행 중 실행을 버리는 초기화다. generationRef·lockRef와 함께 바뀌어야 해 렌더 중 파생으로 옮기지 않았다
     setExecution(IDLE_EXECUTION);
   }, [account]);
 
@@ -231,6 +232,7 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
   // 금액·토큰 값을 실제로 바꾼 사용자 동작이나 선택 체인 값 변경이 있으면 결과를 지운다(F6 DoD-14).
   // 진행 중에는 지울 결과가 없고, 진행 중 변경 뒤 나온 결과는 그대로 남는다(F6 EC-22·23).
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- 입력·체인 변경 시 지난 결과를 지우는 동기화다(F6 DoD-14). 진행 중 변경 뒤 결과는 남겨야 해(EC-22·23) 렌더 중 파생으로 옮기지 않았다
     dismissResult();
   }, [userChangeCount, selectedChainId, dismissResult]);
 

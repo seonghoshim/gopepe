@@ -76,6 +76,7 @@ export function UsdValue({
       {state === "success" && usdMicros !== null && formatUsd(usdMicros)}
       {state === "loading" && <UsdSkeleton />}
       {(state === "no-price" || state === "error") && (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 글자 기호에 대체 텍스트를 붙이는 용도라 <img> 태그가 맞지 않는다
         <span role="img" aria-label={NO_USD_PRICE_LABEL}>
           {NO_USD_PRICE_SYMBOL}
         </span>

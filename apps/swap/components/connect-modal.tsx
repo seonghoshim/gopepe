@@ -145,6 +145,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
 
 function ConnectorIcon({ name, icon }: { name: string; icon: string | undefined }) {
   if (icon) {
+    // oxlint-disable-next-line nextjs/no-img-element -- 지갑이 EIP-6963으로 넘겨주는 data URI 아이콘이라 next/image로 최적화할 대상이 아니다
     return <img src={icon} alt="" aria-hidden className="size-10 shrink-0 rounded-sm" />;
   }
   return (

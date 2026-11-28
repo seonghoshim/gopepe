@@ -53,6 +53,7 @@ export function RemoteLogo({ src, label, className, "data-testid": testId }: Rem
       {fallback ? (
         (Array.from(label)[0] ?? "")
       ) : (
+        // oxlint-disable-next-line nextjs/no-img-element -- 토큰 로고는 호스트를 미리 알 수 없는 외부 URL이고 로드 실패 시 대체 글자로 바꾼다
         <img
           ref={imageRef}
           src={src}

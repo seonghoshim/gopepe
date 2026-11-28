@@ -45,6 +45,7 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
   const wrapState = useMemo<SwapQuoteState | null>(
     () =>
       wrapAmountOut === null ? null : { status: "wrap", quote: null, amountOut: wrapAmountOut },
+    // oxlint-disable-next-line react/preserve-manual-memoization -- React Compiler를 쓰지 않으므로 수동 메모이제이션을 그대로 둔다
     [wrapAmountOut],
   );
 
