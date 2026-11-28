@@ -8,7 +8,7 @@
 - Tailwind 4
 - 지갑: wagmi 3 + viem
 - UI 프리미티브: 접근성 처리가 까다로운 부분만 shadcn/ui + Base UI. 호환 문제가 있으면 Base UI를 직접 쓴다.
-- 패키지 매니저: bun. Node 버전은 `.nvmrc`를 따른다.
+- 패키지 매니저, Node 버전, 설치, 의존성 규칙은 루트 `CLAUDE.md`를 따른다.
 
 ## 코드 구조
 
@@ -19,8 +19,7 @@
 ## 명령
 
 ```bash
-bun install
-bun run dev           # 개발 서버
+bun run dev           # 개발 서버 (포트 DEV_PORT, 기본 3000)
 bun run build         # 프로덕션 빌드
 bun run lint          # oxlint
 bun run format:check  # oxfmt 검사
@@ -43,7 +42,6 @@ bun run test:e2e -g "테스트 이름"             # Playwright 이름 일치
 ```
 
 - Vitest는 `*.test.ts(x)`, Playwright는 `e2e/*.spec.ts`를 수집한다. `__tests__/fork/`는 `bun run test`에서 빠지고 `bun run test:fork`(`vitest.fork.config.mts`)로만 실행한다.
-- Playwright를 처음 실행하기 전에 `bunx playwright install chromium`으로 브라우저를 설치한다. 시스템 라이브러리가 없다는 오류가 나면 `bunx playwright install-deps chromium`을 실행한다.
 - `test:fork`, `test:e2e`는 `ETH_MAINNET_RPC_URL`(환경 변수 또는 `.env.local`)이 필요하다. 없거나 비면 설정 단계에서 실패한다. 포크 블록과 포트는 `config/e2e.ts` 상수를 따른다.
 - E2E는 wagmi `mock` 커넥터 + anvil Ethereum 포크로 돈다. Playwright가 anvil(포트 8546)과 `NEXT_PUBLIC_E2E_MOCK=1`로 빌드한 앱(`.next-e2e`, 포트 3100)을 띄우고, 끝나면 둘 다 종료한다. 이미 떠 있는 서버는 재사용하지 않으므로 포트가 사용 중이면 실패한다.
 - `test:fork`는 globalSetup이 anvil(포트 8547)을 띄우고 끝나면 종료한다.
@@ -55,12 +53,12 @@ bun run test:e2e -g "테스트 이름"             # Playwright 이름 일치
 
 ## CI
 
-PR과 `main` 푸시마다 GitHub Actions(`.github/workflows/ci.yml`)가 `check`(format, lint, typecheck, test, build)와 `e2e`(Foundry 설치, test:fork, test:e2e, check:build) 잡을 실행한다. `e2e` 잡은 `ETH_MAINNET_RPC_URL` 시크릿이 없으면 실패한다.
+swap이나 공용 파일이 바뀐 PR과 `main` 푸시마다 GitHub Actions(루트 `.github/workflows/ci-swap.yml`)가 `swap-check`(format, lint, typecheck, test, build)와 `swap-e2e`(Foundry 설치, test:fork, test:e2e, check:build) 잡을 실행한다. `swap-e2e` 잡은 `ETH_MAINNET_RPC_URL` 시크릿이 없으면 실패한다.
 
 ## 브랜치와 커밋
 
 - 기능마다 `main`에서 `feat/<spec-slug>` 브랜치를 만든다. 브랜치명은 `docs/specs/<spec-slug>.md`와 맞춘다.
-- `main`에 직접 커밋하지 않고 PR로 머지한다. 머지는 merge commit으로 한다(squash 금지). 커밋의 `Session` 트레일러를 보존하기 위해서다.
+- `main`에 직접 커밋하지 않고 PR로 머지한다. 머지 방식은 루트 `CLAUDE.md`를 따른다.
 - 기능은 순서대로 하나씩 머지한다. 병렬 작업과 스택 PR은 쓰지 않는다.
 - 되돌릴 때는 `git revert`를 쓴다. force-push와 `reset`은 쓰지 않는다.
-- v1 배포 시점에 `v1.0.0` 태그를 붙인다.
+- v1 배포 시점에 `v1.0.0` 태그를 붙였다. 모노레포에서는 `swap-v1.0.0`이다.

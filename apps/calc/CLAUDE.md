@@ -4,8 +4,7 @@
 
 ## 환경
 
-- 패키지 매니저: bun (`packageManager: bun@1.4.2`). 설치는 `bun install`.
-- Node 버전: `.nvmrc` (v24.21.0).
+- 패키지 매니저, Node 버전, 설치, 의존성 규칙은 루트 `CLAUDE.md`를 따른다.
 
 ## 명령
 
@@ -19,7 +18,6 @@
 - `bun run test`: Vitest 단위 테스트 1회 실행
 - `bun run test:watch`: Vitest 감시 모드
 - `bun run test:e2e`: Playwright E2E 테스트
-- 주의: `bun test`는 Bun 내장 테스트 러너다. 반드시 `bun run test`를 쓴다.
 - 단일 파일 실행 예: `bun run test __tests__/page.test.tsx`, `bun run test:e2e e2e/home.spec.ts`
 
 ## 포트
@@ -51,7 +49,7 @@
   - `lib/format.ts`: `roundToStep`, `formatPrice`, `formatCoinQty`, `formatUsdt`, `formatPercent` 등 표시 형식
   - `components/fields/`: `SymbolSelect`, `SideToggle`(`Side`), `DecimalField`, `SignedDecimalField`(맨 앞 `-` 하나를 허용하는 숫자 입력란), `FieldWarning`
   - `components/result-row.tsx`: `ResultRow`, `toneOf`, `TONE_CLASS`, `Tone`
-  - `components/ui/`: shadcn 컴포넌트. F-6에서 `button`·`slider`·`dialog`·`chart` 추가
+  - `components/ui/`: shadcn 컴포넌트. F-6에서 `button`·`slider`·`dialog`·`chart` 추가. `select`는 공용 패키지 `@gopepe/ui/select`에서 가져온다
   - `cn`은 `@/lib/utils`에서 가져온다.
 
 ## 테스트 위치·이름 규칙
@@ -64,12 +62,7 @@
 
 - `@/*` → 프로젝트 루트(`./*`). `src/` 디렉터리는 없다.
 
-## Playwright 브라우저 설치
-
-- E2E 첫 실행 전: `bunx playwright install chromium`
-- 시스템 라이브러리 오류 시: `bunx playwright install-deps chromium`
-
 ## 기타
 
 - `next.config.ts`의 `agentRules: false`로 `next dev`가 AGENTS.md를 만들지 않는다. 이 프로젝트의 에이전트 지침 파일은 CLAUDE.md 하나다.
-- oxfmt는 `docs/`를 포맷하지 않는다(`.oxfmtrc.json`의 `ignorePatterns`).
+- oxfmt는 `docs/`를 포맷하지 않는다(`@gopepe/config`의 `oxfmt.json` `ignorePatterns`).
