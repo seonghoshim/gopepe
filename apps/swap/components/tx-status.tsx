@@ -136,7 +136,7 @@ export function TxStatus() {
         <div className="mt-3 flex items-start gap-3 rounded-md border border-border bg-field px-4 py-3 text-sm">
           <StatusIcon status={status} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <p className="text-text">{message}</p>
+            <p className="text-foreground">{message}</p>
             {balanceDropped && (
               <p data-testid="tx-balance-notice" className="text-warning">
                 {BALANCE_NOTICE}
@@ -160,7 +160,7 @@ export function TxStatus() {
               type="button"
               data-testid="tx-status-dismiss"
               onClick={dismissResult}
-              className="-mt-1 -mr-2 flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-border hover:text-text focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="-mt-1 -mr-2 flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-border hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <XIcon aria-hidden className="size-4" />
               <span className="sr-only">닫기</span>
@@ -190,6 +190,6 @@ function StatusIcon({ status }: { status: TxStatusView }) {
     case "none":
       return null;
     default:
-      return <CircleAlertIcon aria-hidden className={cn(className, "text-error")} />;
+      return <CircleAlertIcon aria-hidden className={cn(className, "text-destructive")} />;
   }
 }

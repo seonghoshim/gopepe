@@ -10,7 +10,7 @@ export function SwapCard() {
   return (
     <section
       aria-labelledby="swap-card-title"
-      className="flex w-full max-w-[560px] flex-col gap-6 rounded-lg border border-border bg-surface p-5 sm:p-6"
+      className="flex w-full max-w-[560px] flex-col gap-6 rounded-lg border border-border bg-card p-5 sm:p-6"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">

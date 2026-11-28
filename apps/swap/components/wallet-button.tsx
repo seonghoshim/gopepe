@@ -40,7 +40,7 @@ export function WalletButton({ className }: { className?: string }) {
         disabled
         className={cn(
           baseClassName,
-          "w-20 sm:w-28 disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100",
+          "w-20 sm:w-28 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
           className,
         )}
       >
@@ -76,7 +76,7 @@ export function WalletButton({ className }: { className?: string }) {
             variant="outline"
             className={cn(
               baseClassName,
-              "border-border bg-surface font-mono hover:bg-raised aria-expanded:bg-raised",
+              "border-border bg-card font-mono hover:bg-secondary aria-expanded:bg-secondary",
               className,
             )}
           />

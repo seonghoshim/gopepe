@@ -26,7 +26,7 @@ export function SlippageSettings() {
       <PopoverTrigger
         data-testid="slippage-button"
         aria-label="슬리피지 설정"
-        className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-raised text-text transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-secondary text-foreground transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <SlidersHorizontalIcon aria-hidden className="size-4" />
       </PopoverTrigger>
@@ -35,13 +35,13 @@ export function SlippageSettings() {
         align="end"
         side="bottom"
         sideOffset={8}
-        className="w-66 gap-3 rounded-md border border-border bg-raised p-4 shadow-lg ring-0"
+        className="w-66 gap-3 rounded-md border border-border bg-secondary p-4 shadow-lg ring-0"
       >
         <div className="flex items-center justify-between gap-2">
           <PopoverTitle id={titleId} className="text-sm font-semibold">
             슬리피지 허용치
           </PopoverTitle>
-          <PopoverClose className="-mr-1 flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-border hover:text-text focus-visible:ring-3 focus-visible:ring-ring/50">
+          <PopoverClose className="-mr-1 flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-border hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
             <XIcon aria-hidden className="size-4" />
             <span className="sr-only">닫기</span>
           </PopoverClose>
@@ -60,7 +60,7 @@ export function SlippageSettings() {
               value={bps}
               data-testid="slippage-option"
               data-slippage-bps={bps}
-              className="flex h-9 cursor-pointer items-center justify-center rounded-sm border border-border bg-field text-sm font-medium text-text transition-colors outline-none hover:border-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:hover:border-primary"
+              className="flex h-9 cursor-pointer items-center justify-center rounded-sm border border-border bg-field text-sm font-medium text-foreground transition-colors outline-none hover:border-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:hover:border-primary"
             >
               {formatSlippageBps(bps)}
             </Radio.Root>

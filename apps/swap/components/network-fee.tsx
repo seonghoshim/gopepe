@@ -45,7 +45,7 @@ function NetworkFeeSkeleton() {
     <span
       data-testid="network-fee-skeleton"
       aria-hidden
-      className="inline-block h-3.5 w-24 rounded-sm bg-raised align-middle motion-safe:animate-pulse"
+      className="inline-block h-3.5 w-24 rounded-sm bg-secondary align-middle motion-safe:animate-pulse"
     />
   );
 }

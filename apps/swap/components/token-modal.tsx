@@ -33,7 +33,7 @@ export function TokenModal({ side, open, onOpenChange }: TokenModalProps) {
       <DialogContent
         data-testid="token-modal"
         data-side={side}
-        className="flex max-h-[min(720px,calc(100dvh-2rem))] flex-col gap-4 rounded-lg border border-border bg-surface p-6 break-keep ring-0 sm:max-w-md"
+        className="flex max-h-[min(720px,calc(100dvh-2rem))] flex-col gap-4 rounded-lg border border-border bg-card p-6 break-keep ring-0 sm:max-w-md"
       >
         <DialogTitle className="pr-8 text-xl font-semibold">토큰 선택</DialogTitle>
         <TokenModalBody side={side} open={open} onSelected={() => onOpenChange(false)} />
@@ -101,7 +101,7 @@ function TokenModalBody({
 
   return (
     <>
-      <label className="flex h-13 items-center gap-3 rounded-(--radius-pill) border border-border bg-field px-4 transition-colors focus-within:border-primary">
+      <label className="flex h-13 items-center gap-3 rounded-full border border-border bg-field px-4 transition-colors focus-within:border-primary">
         <SearchIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
         <span className="sr-only">토큰 검색</span>
         <input
@@ -154,7 +154,7 @@ function TokenModalBody({
                       selectToken(side, token);
                       onSelected();
                     }}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors outline-none hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     <TokenLogo token={token} className="size-9" />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -190,12 +190,12 @@ function TokenListSkeleton() {
     <ul data-testid="token-list-skeleton" aria-hidden className="animate-pulse">
       {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
         <li key={index} className="flex items-center gap-3 px-2 py-2.5">
-          <span className="size-9 shrink-0 rounded-full bg-raised" />
+          <span className="size-9 shrink-0 rounded-full bg-secondary" />
           <span className="flex flex-1 flex-col gap-1.5">
-            <span className="h-3.5 w-16 rounded-sm bg-raised" />
-            <span className="h-3 w-28 rounded-sm bg-raised" />
+            <span className="h-3.5 w-16 rounded-sm bg-secondary" />
+            <span className="h-3 w-28 rounded-sm bg-secondary" />
           </span>
-          <span className="h-3.5 w-12 shrink-0 rounded-sm bg-raised" />
+          <span className="h-3.5 w-12 shrink-0 rounded-sm bg-secondary" />
         </li>
       ))}
     </ul>

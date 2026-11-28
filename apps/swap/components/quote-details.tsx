@@ -23,7 +23,7 @@ import { useSwapUsdPrices } from "@/providers/swap-usd-price-provider";
 const PRICE_IMPACT_SEVERITY_CLASS: Record<PriceImpactSeverity, string> = {
   normal: "text-primary",
   warning: "text-warning",
-  error: "text-error",
+  error: "text-destructive",
 };
 
 // 견적을 기다리는 동안 값 자리에 표시하는 스켈레톤. 동작 줄이기 환경에서는 깜박이지 않는다.
@@ -33,7 +33,7 @@ export function QuoteSkeleton({ className }: { className?: string }) {
       data-testid="quote-skeleton"
       aria-hidden
       className={cn(
-        "inline-block h-4 w-20 rounded-sm bg-raised motion-safe:animate-pulse",
+        "inline-block h-4 w-20 rounded-sm bg-secondary motion-safe:animate-pulse",
         className,
       )}
     />
