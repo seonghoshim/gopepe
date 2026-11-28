@@ -51,6 +51,9 @@
 | --- | --- |
 | `gopepe-swap/.env.local` | `apps/swap/.env.local` |
 | `gopepe-swap/CLAUDE.local.md` | `apps/swap/CLAUDE.local.md` |
+| `gopepe-swap/docs/overview.md` | `apps/swap/docs/overview.md` |
+
+`CLAUDE.local.md`와 `docs/overview.md`는 swap에서 `.git/info/exclude`로 제외하던 파일이다. 새 레포의 `.git/info/exclude`에도 `apps/swap/` 경로로 같은 항목을 넣는다. `.env.local`은 E2E에 필요하므로 4단계 검증 전에 복사한다.
 
 ### 의존성 차이 (calc 쪽으로 통일)
 
@@ -270,7 +273,7 @@ Next가 워크스페이스 루트를 잘못 잡는다는 경고를 내면 `next.
 - `node-version-file: .nvmrc`와 `bun-version-file: package.json`은 루트 파일을 가리키게 한다.
 - swap e2e를 CI에서 처음 돌리기 전에 새 레포에 `ETH_MAINNET_RPC_URL` 시크릿을 등록한다. 등록은 사용자가 한다.
 
-**git에 없는 파일**: 2장의 목록대로 복사한다.
+**git에 없는 파일**: 2장의 목록대로 복사한다(4단계에서 먼저 복사했다면 넘어간다).
 
 **swap Vercel**
 - 이전 PR을 `main`에 머지한 뒤에 바꾼다. 그 전의 `main`에는 `apps/swap`이 없어서 프로덕션 빌드가 실패한다.
