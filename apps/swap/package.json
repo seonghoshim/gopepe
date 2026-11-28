@@ -33,7 +33,7 @@
   "devDependencies": {
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/turbopack": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
