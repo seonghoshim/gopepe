@@ -34,7 +34,7 @@ export function ChainSelect({ className }: { className?: string }) {
         data-selected-chain-id={selectedChainId}
         aria-label="체인 선택"
         className={cn(
-          "min-w-0 shrink rounded-md border-border bg-surface px-2.5 font-medium sm:px-3 hover:bg-raised data-popup-open:bg-raised",
+          "min-w-0 shrink rounded-md border-border bg-card px-2.5 font-medium sm:px-3 hover:bg-secondary data-popup-open:bg-secondary",
           className,
         )}
       >

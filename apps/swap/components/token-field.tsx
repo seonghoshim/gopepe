@@ -67,7 +67,7 @@ export function TokenField({ side }: { side: SwapSide }) {
     <div
       data-testid="token-field"
       data-side={side}
-      className="flex flex-col gap-3 rounded-md border border-border bg-field p-4"
+      className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4"
     >
       <div className="flex min-h-6 items-center justify-between gap-2 text-sm">
         <label htmlFor={inputId} className="text-muted-foreground">
@@ -95,7 +95,7 @@ export function TokenField({ side }: { side: SwapSide }) {
                 data-testid="max-button"
                 disabled={balanceRaw === null}
                 onClick={() => setMaxAmount()}
-                className="rounded-sm bg-raised px-2 py-0.5 text-xs font-semibold text-primary transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:text-muted-foreground"
+                className="rounded-sm bg-secondary px-2 py-0.5 text-xs font-semibold text-primary transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:text-muted-foreground"
               >
                 최대
               </button>
@@ -118,7 +118,7 @@ export function TokenField({ side }: { side: SwapSide }) {
             value={amountIn}
             disabled={tokenIn === null}
             onChange={(event) => setAmountInput(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent font-mono text-[28px] tabular-nums outline-none placeholder:text-faint disabled:cursor-not-allowed"
+            className="min-w-0 flex-1 bg-transparent font-mono text-[28px] tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
           />
         ) : (
           <div className="relative flex min-w-0 flex-1 items-center">
@@ -135,7 +135,7 @@ export function TokenField({ side }: { side: SwapSide }) {
                   ? formatTokenAmount(amountOutRaw, tokenOut.decimals)
                   : ""
               }
-              className="w-full min-w-0 bg-transparent font-mono text-[28px] text-primary tabular-nums outline-none placeholder:text-faint"
+              className="w-full min-w-0 bg-transparent font-mono text-[28px] text-primary tabular-nums outline-none placeholder:text-muted-foreground"
             />
             {quoteStatus === "loading" && (
               <QuoteSkeleton className="pointer-events-none absolute inset-y-0 left-0 my-auto h-8 w-36" />
@@ -152,7 +152,7 @@ export function TokenField({ side }: { side: SwapSide }) {
           className={cn(
             "flex h-11 shrink-0 items-center gap-2 rounded-full border px-2 font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             token
-              ? "border-border bg-raised hover:bg-border"
+              ? "border-border bg-secondary hover:bg-border"
               : "border-transparent bg-primary pl-4 text-primary-foreground hover:bg-primary/80",
           )}
         >
@@ -189,7 +189,7 @@ export function FlipButton() {
         data-testid="flip-button"
         aria-label="보내는 토큰과 받는 토큰 바꾸기"
         onClick={flipTokens}
-        className="flex size-9 items-center justify-center rounded-sm border-4 border-surface bg-raised text-primary transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex size-9 items-center justify-center rounded-sm border-4 border-card bg-secondary text-primary transition-colors outline-none hover:bg-border focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowDownIcon aria-hidden className="size-4" />
       </button>

@@ -64,7 +64,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         data-testid="connect-modal"
-        className="gap-5 rounded-lg border border-border bg-surface p-6 break-keep ring-0 sm:max-w-md"
+        className="gap-5 rounded-lg border border-border bg-card p-6 break-keep ring-0 sm:max-w-md"
       >
         <div className="flex flex-col gap-2 pr-8">
           <DialogTitle className="text-xl font-semibold">지갑 연결</DialogTitle>
@@ -85,7 +85,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
                     aria-busy={pending || undefined}
                     disabled={isPending}
                     onClick={() => handleSelect(connector)}
-                    className="flex w-full items-center gap-3 rounded-md border border-border bg-field p-3 text-left transition-colors outline-none hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:opacity-100"
+                    className="flex w-full items-center gap-3 rounded-md border border-border bg-muted p-3 text-left transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:opacity-100"
                   >
                     <ConnectorIcon name={connector.name} icon={connector.icon} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -121,7 +121,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
               href={METAMASK_DOWNLOAD_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-flex h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-primary transition-colors outline-none hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="mt-3 inline-flex h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-primary transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               MetaMask 설치
             </a>
@@ -129,7 +129,7 @@ function ConnectModal({ open, onOpenChange }: ConnectModalProps) {
         )}
 
         {connect.status === "error" && (
-          <p data-testid="connect-error" role="alert" className="text-sm text-error">
+          <p data-testid="connect-error" role="alert" className="text-sm text-destructive">
             지갑 연결이 완료되지 않았어요. 다시 시도해 주세요.
           </p>
         )}
@@ -150,7 +150,7 @@ function ConnectorIcon({ name, icon }: { name: string; icon: string | undefined 
   return (
     <span
       aria-hidden
-      className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-raised text-lg font-semibold text-primary"
+      className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-secondary text-lg font-semibold text-primary"
     >
       {name.charAt(0).toUpperCase()}
     </span>

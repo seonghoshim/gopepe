@@ -50,7 +50,7 @@ const STATE_LABELS: Record<
 };
 
 const baseClassName =
-  "h-14 w-full gap-2 rounded-md text-base font-semibold disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100";
+  "h-14 w-full gap-2 rounded-md text-base font-semibold disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
 
 export function PrimaryButton() {
   const wallet = useWalletRestore();

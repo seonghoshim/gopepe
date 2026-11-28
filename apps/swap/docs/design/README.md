@@ -1,6 +1,8 @@
 # 디자인 기준
 
-방향은 시안 A(다크 + 민트)다. 기준 스크린샷은 `wireframe/`에 있다. 시안 코드는 그대로 넣지 않고 아래 값을 `app/globals.css` 토큰으로 옮겨 쓴다.
+방향은 시안 A(다크 + 민트)다. 기준 스크린샷은 `wireframe/`에 있다. 시안 코드는 그대로 넣지 않는다.
+
+2026-11-28부터 색·radius·간격·폰트는 모노레포 공용 테마 `@gopepe/ui/theme.css`(`packages/ui/src/theme.css`, calc 팔레트 기준)를 쓴다. 앱 `app/globals.css`는 이 테마를 import만 하고 자체 팔레트를 정의하지 않는다.
 
 ## 이름
 
@@ -9,28 +11,32 @@
 
 ## 폰트
 
-저장소에 설정된 Geist와 한글 시스템 폰트를 쓴다.
+본문은 Pretendard(`--font-sans`), 숫자·주소는 Geist Mono(`--font-mono`)다. 폰트 파일은 `app/layout.tsx`의 `next/font`가 로드한다.
 
 ## 토큰
 
-| 토큰                                                                 | 값                                              |
-| -------------------------------------------------------------------- | ----------------------------------------------- |
-| `--bg`                                                               | `#101312`                                       |
-| `--surface`                                                          | `#191d1b`                                       |
-| `--field`                                                            | `#111513`                                       |
-| `--raised`                                                           | `#222824`                                       |
-| `--border`                                                           | `#2b322e`                                       |
-| `--text`                                                             | `#f0f3f1`                                       |
-| `--muted`                                                            | `#a0aaa4`                                       |
-| `--faint`                                                            | `#7e8981`                                       |
-| `--accent`                                                           | `#a5e8c5`                                       |
-| `--accent-ink`                                                       | `#162a20`                                       |
-| `--error`                                                            | `#f0b3a9`                                       |
-| `--warning`                                                          | `#e8c38b`                                       |
-| `--radius-sm` / `--radius-md` / `--radius-lg` / `--radius-pill`      | 8px / 12px / 20px / 100px                       |
-| `--space-1` / `2` / `3` / `4` / `5` / `6` / `8` / `10` / `12` / `16` | 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64px |
+클래스는 shadcn 의미 토큰 이름을 쓴다. 이전 swap 토큰과의 대응은 다음과 같다.
+
+| 이전 토큰 | 지금 쓰는 토큰 |
+| --- | --- |
+| `--bg` | `--background` |
+| `--surface` | `--card`, `--popover` |
+| `--field` | `--muted` |
+| `--raised` | `--secondary` |
+| `--border` | `--border` |
+| `--text` | `--foreground` |
+| `--muted`, `--faint` | `--muted-foreground` |
+| `--accent` | `--primary` |
+| `--accent-ink` | `--primary-foreground` |
+| `--error` | `--destructive` |
+| `--warning` | `--warning-foreground` (배경은 `--warning`, 테두리는 `--warning-border`) |
+| `--radius-sm` / `--radius-md` / `--radius-lg` | `--radius`(0.625rem) 계산식: 6px / 8px / 10px |
+| `--radius-pill` | `rounded-full` |
+| `--space-*` | 같은 이름, 같은 값 |
 
 ## 시안 A 상태 보완 (2026-11-10)
+
+> 이 절의 토큰 이름과 대비 수치는 공용 테마 적용 전 기준이다. 지금 이름은 위 대응표를 따른다.
 
 - 시안 원본은 별도 시안 프로젝트에서 관리한다. 이 저장소에는 기준 PNG와 디자인 문서만 반영한다.
 - `실시간 견적 시안` 배지를 제거했다. 가스 가격 배지는 견적 정보 아래·주 버튼 위의 네트워크 수수료 행으로 대체했다. 환율 행과 견적 정보 다섯 행은 유지한다. 수수료 티어는 읽기 전용이다.

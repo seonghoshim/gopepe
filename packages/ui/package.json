@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./select": "./src/select.tsx"
+    "./select": "./src/select.tsx",
+    "./theme.css": "./src/theme.css"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",

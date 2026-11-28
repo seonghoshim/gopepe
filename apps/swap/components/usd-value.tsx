@@ -16,7 +16,7 @@ export function UsdSkeleton({ className }: { className?: string }) {
       data-testid="usd-skeleton"
       aria-hidden
       className={cn(
-        "inline-block h-3.5 w-14 rounded-sm bg-raised align-middle motion-safe:animate-pulse",
+        "inline-block h-3.5 w-14 rounded-sm bg-secondary align-middle motion-safe:animate-pulse",
         className,
       )}
     />
