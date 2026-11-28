@@ -99,6 +99,7 @@ export function NetworkFee() {
             )}
             {fee.status === "loading" && <NetworkFeeSkeleton />}
             {fee.status === "error" && (
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 글자 기호에 대체 텍스트를 붙이는 용도라 <img> 태그가 맞지 않는다
               <span role="img" aria-label={FEE_UNAVAILABLE_LABEL}>
                 {FEE_UNAVAILABLE_SYMBOL}
               </span>

@@ -2,14 +2,19 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["../../packages/config/oxlint.json"],
   "rules": {
-    "vitest/no-conditional-expect": "off",
-    "vitest/expect-expect": "off",
-    "vitest/require-mock-type-parameters": "off",
-    "jsx-a11y/prefer-tag-over-role": "off",
-    "nextjs/no-img-element": "off",
-    "react/set-state-in-effect": "off",
-    "react/preserve-manual-memoization": "off"
+    "vitest/expect-expect": [
+      "error",
+      { "assertFunctionNames": ["expect", "expect*", "runSeverityCase", "walkInputSamples"] }
+    ]
   },
+  "overrides": [
+    {
+      "files": ["__tests__/**"],
+      "rules": {
+        "vitest/no-conditional-expect": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     ".next/**",
     ".next-e2e/**",

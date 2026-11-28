@@ -45,25 +45,27 @@ export function installRpcFetchStub(): RpcFetchStub {
   let recorded: StubCall[] = [];
   let waiters: { url: string; resolve: (call: StubCall) => void }[] = [];
 
-  const fetchStub = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const call: StubCall = {
-      url: toUrl(input),
-      body: await readBody(input, init),
-      signal: init?.signal ?? undefined,
-    };
-    recorded.push(call);
-    const matched = waiters.filter((waiter) => waiter.url === call.url);
-    waiters = waiters.filter((waiter) => waiter.url !== call.url);
-    for (const waiter of matched) {
-      waiter.resolve(call);
-    }
+  const fetchStub = vi.fn<typeof fetch>(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const call: StubCall = {
+        url: toUrl(input),
+        body: await readBody(input, init),
+        signal: init?.signal ?? undefined,
+      };
+      recorded.push(call);
+      const matched = waiters.filter((waiter) => waiter.url === call.url);
+      waiters = waiters.filter((waiter) => waiter.url !== call.url);
+      for (const waiter of matched) {
+        waiter.resolve(call);
+      }
 
-    const handler = routes.get(call.url);
-    if (!handler) {
-      throw new TypeError("fetch failed (unrouted test URL)");
-    }
-    return await handler(call);
-  });
+      const handler = routes.get(call.url);
+      if (!handler) {
+        throw new TypeError("fetch failed (unrouted test URL)");
+      }
+      return await handler(call);
+    },
+  );
 
   vi.stubGlobal("fetch", fetchStub);
 

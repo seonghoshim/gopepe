@@ -126,6 +126,7 @@ export function TxStatus() {
   return (
     <div
       data-testid="tx-status"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 안에 블록 요소와 버튼이 있어 글자 수준 요소만 담는 <output>을 쓸 수 없다
       role="status"
       data-status={status}
       data-kind={kind}
