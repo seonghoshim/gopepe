@@ -170,6 +170,14 @@ gopepe/
 
 swap에는 oxlint/oxfmt 설정 파일이 없었다. 공통 설정을 처음 적용하면 린트와 포맷 결과가 바뀔 수 있다.
 
+5단계에서 실제로 적용한 방식:
+
+- `tsconfig.base.json`의 `target`은 `ES2020`이다. calc는 `ES2017`이었지만 swap이 BigInt 리터럴(viem)을 쓰므로 높은 쪽에 맞췄다. 앱은 `"extends": "@gopepe/config/tsconfig.base.json"`으로 상속한다.
+- oxlint: 앱의 `.oxlintrc.json`이 `"extends": ["../../packages/config/oxlint.json"]`로 상속하고, `ignorePatterns`는 앱 기준 경로라 앱에 둔다. Vitest는 `expect(값, 메시지)`를 허용하므로 공용 설정에서 `vitest/valid-expect`의 `maxArgs`를 2로 둔다.
+- oxfmt는 `extends`가 없어서 앱의 `oxfmt.config.mts`가 `@gopepe/config/oxfmt.json`을 import해 그대로 내보낸다.
+- vitest: 앱의 `vitest.config.mts`가 `baseVitestConfig`에 `mergeConfig`로 include·exclude 등을 더한다. `vitest.setup.ts`는 Testing Library 인스턴스가 앱과 같아야 하므로 각 앱에 둔다. swap의 `vitest.fork.config.mts`는 node 환경 전용이라 공용 설정을 쓰지 않는다.
+- 공용 린트 규칙 중 swap 기존 코드에서 걸리는 규칙은 swap `.oxlintrc.json`에서만 끈다(7장 미결 항목).
+
 ### `packages/ui` (@gopepe/ui)
 
 - 처음에는 공통 컴포넌트인 `select`만 옮긴다. 앱 하나만 쓰는 컴포넌트는 각 앱의 `components/ui`에 둔다.
@@ -340,4 +348,8 @@ swap은 Vercel 연결이 바뀐 상태라서 이 단계의 `main` 머지가 곧 
 
 ## 7. 미결 항목
 
-없음. 작업 중에 새로 생기면 여기에 적는다.
+작업 중에 새로 생기면 여기에 적는다.
+
+| 항목 | 내용 | 처리 시점 |
+| --- | --- | --- |
+| swap 린트 예외 | 공용 oxlint 규칙 중 swap에서 걸리는 규칙을 swap `.oxlintrc.json`에서 껐다. 테스트: `vitest/no-conditional-expect`(289건), `vitest/expect-expect`(27건), `vitest/require-mock-type-parameters`(1건). 제품 코드: `jsx-a11y/prefer-tag-over-role`(3건), `nextjs/no-img-element`(2건), `react/set-state-in-effect`(2건), `react/preserve-manual-memoization`(1건). 코드를 고치고 예외를 하나씩 지운다 | 이전을 마친 뒤 별도 작업 |
