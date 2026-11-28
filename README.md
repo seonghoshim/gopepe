@@ -4,10 +4,10 @@
 
 ## 앱
 
-| 앱                       | 설명                                            | 주소                                                     |
-| ------------------------ | ----------------------------------------------- | -------------------------------------------------------- |
-| [GOPEPE Swap](apps/swap) | Ethereum, Base, Arbitrum을 위한 Uniswap V3 스왑 | [gopepe-swap.vercel.app](https://gopepe-swap.vercel.app) |
-| [GOPEPE Calc](apps/calc) | USDT 무기한 선물 피라미딩 계산기                | [gopepe-calc.vercel.app](https://gopepe-calc.vercel.app) |
+| 앱                       | 설명                                            | 주소                                      |
+| ------------------------ | ----------------------------------------------- | ----------------------------------------- |
+| [GOPEPE Swap](apps/swap) | Ethereum, Base, Arbitrum을 위한 Uniswap V3 스왑 | [앱 열기](https://gopepe-swap.vercel.app) |
+| [GOPEPE Calc](apps/calc) | USDT 무기한 선물 피라미딩 계산기                | [앱 열기](https://gopepe-calc.vercel.app) |
 
 ## 구조
 
