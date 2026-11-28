@@ -176,7 +176,7 @@ swap에는 oxlint/oxfmt 설정 파일이 없었다. 공통 설정을 처음 적�
 - oxlint: 앱의 `.oxlintrc.json`이 `"extends": ["../../packages/config/oxlint.json"]`로 상속하고, `ignorePatterns`는 앱 기준 경로라 앱에 둔다. Vitest는 `expect(값, 메시지)`를 허용하므로 공용 설정에서 `vitest/valid-expect`의 `maxArgs`를 2로 둔다.
 - oxfmt는 `extends`가 없어서 앱의 `oxfmt.config.mts`가 `@gopepe/config/oxfmt.json`을 import해 그대로 내보낸다.
 - vitest: 앱의 `vitest.config.mts`가 `baseVitestConfig`에 `mergeConfig`로 include·exclude 등을 더한다. `vitest.setup.ts`는 Testing Library 인스턴스가 앱과 같아야 하므로 각 앱에 둔다. swap의 `vitest.fork.config.mts`는 node 환경 전용이라 공용 설정을 쓰지 않는다.
-- 공용 린트 규칙 중 swap 기존 코드에서 걸리는 규칙은 swap `.oxlintrc.json`에서만 끈다(7장 미결 항목).
+- 공용 린트 규칙 중 swap 기존 코드에서 걸리는 규칙은 처음에 swap `.oxlintrc.json`에서 껐다가, 이전 뒤 줄 단위 예외로 좁혔다(7장).
 
 ### `packages/ui` (@gopepe/ui)
 
@@ -354,4 +354,4 @@ swap은 Vercel 연결이 바뀐 상태라서 이 단계의 `main` 머지가 곧 
 
 | 항목 | 내용 | 처리 시점 |
 | --- | --- | --- |
-| swap 린트 예외 | 공용 oxlint 규칙 중 swap에서 걸리는 규칙을 swap `.oxlintrc.json`에서 껐다. 테스트: `vitest/no-conditional-expect`(289건), `vitest/expect-expect`(27건), `vitest/require-mock-type-parameters`(1건). 제품 코드: `jsx-a11y/prefer-tag-over-role`(3건), `nextjs/no-img-element`(2건), `react/set-state-in-effect`(2건), `react/preserve-manual-memoization`(1건). 코드를 고치고 예외를 하나씩 지운다 | 이전을 마친 뒤 별도 작업 |
+| ~~swap 린트 예외~~ (해결) | 규칙 6개를 다시 켰다. 제품 코드 8곳은 `<img>`(외부 토큰 로고, 지갑 data URI 아이콘), 글자 기호의 `role="img"`, 블록 요소를 담는 `role="status"`, 실행 초기화 effect, React Compiler 미사용 `useMemo`라 그 줄에만 이유를 적은 `oxlint-disable-next-line`을 둔다. `vitest/expect-expect`는 `assertFunctionNames`에 검증 헬퍼(`expect*` 등)를 등록했고, mock 타입 인자를 붙였다. `vitest/no-conditional-expect`는 표본을 `if/else`로 나누는 swap 테스트 스타일이라 `__tests__/**`에서만 끈다 | 2026-11-28 |
