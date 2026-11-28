@@ -55,7 +55,3 @@ bun --filter gopepe-calc dev   # http://localhost:3200
 - 앱마다 GitHub Actions 워크플로가 있습니다(`CI (swap)`, `CI (calc)`). 그 앱이나 `packages/`, 루트 설정이 바뀐 PR에서만 돕니다.
 - 앱마다 Vercel 프로젝트가 따로 있어 `main`에 머지되면 바뀐 앱만 배포합니다.
 - `main`에는 PR로만 머지하고, 머지는 merge commit으로 합니다.
-
-## 이력
-
-`gopepe-swap`과 `gopepe-calc`는 원래 별도 레포였고, 2026-11-28에 커밋 기록을 그대로 옮겨 이 레포로 합쳤습니다. 옛 레포는 읽기 전용으로 보관합니다. 이전 과정은 [`docs/monorepo-migration.md`](docs/monorepo-migration.md)에 있습니다.
