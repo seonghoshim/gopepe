@@ -1,0 +1,26 @@
+import type { NextConfig } from "next";
+
+// E2E 빌드(NEXT_PUBLIC_E2E_MOCK=1)는 일반 빌드 산출물(.next)과 섞이지 않도록 전용 distDir을 쓴다.
+const isE2eBuild = process.env.NEXT_PUBLIC_E2E_MOCK === "1";
+
+const baseConfig: NextConfig = {
+  // 공용 UI 패키지는 TSX 소스로 배포하므로 앱 빌드에서 함께 컴파일한다.
+  transpilePackages: ["@gopepe/ui"],
+  // Tailwind는 PostCSS 대신 Turbopack 로더로 처리한다.
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+// 플래그가 없으면 Turbopack이 `process.env.NEXT_PUBLIC_E2E_MOCK`을 치환하지 않아 E2E 분기가 번들에 남는다.
+// E2E가 아닌 빌드에서는 빈 문자열로 정의해 조건을 상수 false로 만들고 mock 코드를 제거한다.
+const nextConfig: NextConfig = isE2eBuild
+  ? { ...baseConfig, distDir: ".next-e2e" }
+  : { ...baseConfig, env: { NEXT_PUBLIC_E2E_MOCK: "" } };
+
+export default nextConfig;

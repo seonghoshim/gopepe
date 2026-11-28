@@ -1,0 +1,21 @@
+{
+  "name": "@gopepe/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./select": "./src/select.tsx"
+  },
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "cn": "catalog:",
+    "lucide-react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:"
+  }
+}

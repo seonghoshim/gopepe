@@ -1,0 +1,16 @@
+{
+  "name": "@gopepe/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./oxlint.json": "./oxlint.json",
+    "./oxfmt.json": "./oxfmt.json",
+    "./vitest": "./vitest.ts"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "catalog:",
+    "vitest": "catalog:"
+  }
+}
