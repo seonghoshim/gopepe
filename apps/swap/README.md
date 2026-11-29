@@ -42,7 +42,7 @@
 
 ## 로컬 실행
 
-이 앱은 [gopepe 모노레포](https://github.com/tlatjdgh3778/gopepe)의 `apps/swap`에 있습니다. Node 24.21.0(레포 루트 `.nvmrc`)과 bun 1.4.2가 필요하고, 의존성은 레포 루트에서 설치합니다.
+이 앱은 [gopepe 모노레포](https://github.com/seonghoshim/gopepe)의 `apps/swap`에 있습니다. Node 24.21.0(레포 루트 `.nvmrc`)과 bun 1.4.2가 필요하고, 의존성은 레포 루트에서 설치합니다.
 
 ```bash
 bun install        # 레포 루트에서
