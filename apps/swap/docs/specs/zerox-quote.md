@@ -66,6 +66,7 @@
 - DoD-26: 0x 프록시는 §4.1의 허용 쿼리만 상류로 전달한다 — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-27: 0x 프록시는 상류 요청에 `0x-api-key`와 `0x-version: v2` 헤더를 붙인다 — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-28: `ZEROX_API_KEY`가 없는 환경에서 기존 V3 동작이 그대로이고 기존 단위·통합·E2E 테스트가 §4.5 개정 밖에서는 수정 없이 통과한다 — 검증: `bun run test`, `bun run test:e2e` [사용자 결정]
+- DoD-31: 0x 프록시는 상류 요청 쿼리에 경로의 `[chainId]`를 `chainId`로 붙인다 — 검증: 라우트 단위 테스트 (Ethereum·Base·Arbitrum 표본) [사용자 결정]
 
 ## 4. 인터페이스 계약
 
@@ -74,6 +75,7 @@
 - 환경 변수: `ZEROX_API_KEY`(서버 전용, `NEXT_PUBLIC_` 없음) [사용자 결정]
 - `GET /api/0x/[chainId]/price`, `GET /api/0x/[chainId]/quote`. 상류는 `https://api.0x.org/swap/allowance-holder/price`·`/quote`다 [사용자 결정]
 - 허용 쿼리: `sellToken`, `buyToken`, `sellAmount`, `slippagePpm`, `taker`. `quote`는 `taker`가 필수다. 그 밖의 쿼리는 전달하지 않는다 [제안 후 승인]
+- 상류 체인: 프록시가 경로의 `[chainId]`를 상류 쿼리 `chainId`로 붙인다. 클라이언트가 보낸 `chainId` 쿼리는 허용 쿼리가 아니므로 버린다 [사용자 결정]
 - 쿼리 오류(400): `sellToken`·`buyToken`·`sellAmount` 누락, `quote`의 `taker` 누락, 주소가 `0x`와 hex 40자가 아님, `sellAmount`가 양의 정수 문자열이 아님, `slippagePpm`이 0 이상의 정수 문자열이 아님 [제안 후 승인]
 - 판정 순서: 체인 → Origin → 쿼리 → 키 → 상류 [제안 후 승인]
 - 성공 응답: 상태 200, 0x 응답 JSON 그대로 [제안 후 승인]
