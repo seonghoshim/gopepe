@@ -9,7 +9,7 @@
 ## 2. 비목표
 - 레버리지 심볼 최대치 초과·최소 수량 미달 경고 — F-7에서 한다. [제안 후 승인]
 - 결과의 틱·수량 단위 반올림과 심볼 정보 기준일 표시 — F-7에서 한다. [제안 후 승인] → F-7(`docs/specs/input-validation.md`): 실제 단위 내림은 USDT 환산 수량(DoD-14·DoD-15)뿐이고 결과 표시 규칙은 F-1 그대로다(비목표). 틱 반올림·가격 표시 헬퍼(`roundToStep`·`formatPrice`)는 F-2·F-3이 쓴다.
-- 수수료 반영. 손익은 가격 차이 × 수량만 계산한다 — F-8에서 한다. [제안 후 승인]
+- 수수료 반영. 손익은 가격 차이 × 수량만 계산한다 — F-6에서 한다. [제안 후 승인]
 - 청산가, 격리/교차 선택, 목표가, 최대 진입 수량, 평균 진입가 — F-2~F-6에서 한다. [제안 후 승인]
 - 기능별 탭·내비게이션 등 다기능 화면 구조. [제안 후 승인] → F-7(`docs/specs/input-validation.md`)이 맡았다(DoD-18~DoD-20, 4장 화면·등록).
 - 입력값 저장(새로고침 시 초기화)과 다크모드 토글. [제안 후 승인]
@@ -53,7 +53,7 @@ DoD-5 기준 사례 — 사용자가 2026-11-21 Bybit 계산기(USDT 무기한, 
 | C6 | SOLUSDT | 숏 | 3 | 142.5 | 131.88 | 40 | 1,900.000 | 424.8000 | 22.35% |
 
 ## 4. 인터페이스 계약
-- `lib/symbols.ts`: `type SymbolInfo = { symbol: "BTCUSDT" | "ETHUSDT" | "SOLUSDT"; baseCoin: "BTC" | "ETH" | "SOL"; marginDecimals: 2 | 3 }`, `export const SYMBOLS: readonly SymbolInfo[]`. `marginDecimals`는 BTCUSDT·ETHUSDT 2, SOLUSDT 3이다([사용자 결정]). F-1은 이 세 필드만 기록하고, 최대 레버리지·틱·수량 단위·최소 수량·기준일은 F-7, 유지증거금률은 F-3이 필드를 추가한다. [제안 후 승인] → F-7(`docs/specs/input-validation.md`) 4장 `lib/symbols.ts`가 대체한다. 유지증거금률 첫 단계(`maintenanceTier`)도 F-3이 아니라 F-7이 기록하고, 전체 단계는 F-10에서 한다.
+- `lib/symbols.ts`: `type SymbolInfo = { symbol: "BTCUSDT" | "ETHUSDT" | "SOLUSDT"; baseCoin: "BTC" | "ETH" | "SOL"; marginDecimals: 2 | 3 }`, `export const SYMBOLS: readonly SymbolInfo[]`. `marginDecimals`는 BTCUSDT·ETHUSDT 2, SOLUSDT 3이다([사용자 결정]). F-1은 이 세 필드만 기록하고, 최대 레버리지·틱·수량 단위·최소 수량·기준일은 F-7, 유지증거금률은 F-3이 필드를 추가한다. [제안 후 승인] → F-7(`docs/specs/input-validation.md`) 4장 `lib/symbols.ts`가 대체한다. 유지증거금률 첫 단계(`maintenanceTier`)도 F-3이 아니라 F-7이 기록하고, 전체 단계는 다루지 않는다.
 - `lib/pnl.ts`: `calculatePnl(input: { side: "long" | "short"; leverage: number; entryPrice: number | null; exitPrice: number | null; qty: number | null }): { initialMargin: number | null; pnl: number | null; roe: number | null }`. 반올림하지 않은 원값을 돌려주고, 계산에 필요한 값이 없거나 0 이하이거나 결과가 유한하지 않으면 해당 필드는 `null`이다. [제안 후 승인]
 - `lib/pnl.ts`: `qtyFromValue(valueUsdt: number | null, entryPrice: number | null): number | null`. 금액이나 진입가가 없거나 0 이하이거나 결과가 유한하지 않으면 `null`이다. [제안 후 승인]
 - `lib/format.ts`: `formatUsdt(v: number | null, opts?: { signed?: boolean; decimals?: number }): string`, `formatPercent(v: number | null): string`. `null`이면 `—`를 돌려준다. [제안 후 승인]
