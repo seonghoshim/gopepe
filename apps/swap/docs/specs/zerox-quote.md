@@ -89,7 +89,7 @@
 ### 4.3 견적 상태
 
 - `SwapQuote`에 `source: "v3" | "0x"`를 더한다 [제안 후 승인]
-- `source`가 `0x`이면 `fills`(`from`·`to`·`source`·`proportionBps`), `tokens`(`route.tokens`), `minBuyAmount`, `allowanceTarget`, `transaction`(`to`·`data`·`value`)을 둔다 [제안 후 승인]
+- `source`가 `0x`이면 `fills`(`from`·`to`·`source`·`proportionBps`), `tokens`(`route.tokens`), `minBuyAmount`, `allowanceTarget`, `transaction`(`to`·`data`·`value`, `/quote` 응답일 때만)을 둔다 [제안 후 승인]
 - 견적 상태는 0x 사용 불가 여부를 드러낸다(§5.2) [제안 후 승인]
 
 ### 4.4 DOM
@@ -130,6 +130,7 @@
 - EC-5: 키 없음, HTTP 오류, 429, 시간 초과, 응답 검증 실패는 모두 0x 사용 불가다 — 검증: 통합 테스트 (fetch stub) [사용자 결정]
 - EC-6: 0x 응답의 토큰·보내는 금액이 요청과 다르면 응답 검증 실패다. 체인은 요청 경로로 정해진 것으로 보고 비교하지 않는다 — 검증: 단위 테스트 [제안 후 승인]
 - EC-7: 0x 응답의 `allowanceTarget` 또는 `transaction.to`가 §4.2 허용 목록 밖이면 응답 검증 실패이고 승인·전송하지 않는다. 보내는 토큰이 ETH이면 `allowanceTarget`은 검사하지 않고 `transaction.to`만 검사한다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인]
+- EC-26: `/price` 응답은 `transaction`이 없어도 검증을 통과한다. `transaction.to` 검사는 `/quote` 응답에만 하고, `/price` 응답은 토큰·보내는 금액 일치와 ERC-20 입력의 `allowanceTarget` 허용 목록만 검사한다 — 검증: 단위 테스트 [사용자 결정]
 - EC-8: V3 성공 + 0x 사용 불가 또는 `liquidityAvailable: false`이면 V3 경로다 — 검증: 통합 테스트 [사용자 결정]
 - EC-9: V3 `no-route` + 0x `liquidityAvailable: false`이면 `no-route`다 — 검증: 통합 테스트 [사용자 결정]
 - EC-10: V3 `no-route` + 0x 사용 불가이면, 키 없음은 `no-route`, 그 밖은 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
@@ -150,6 +151,7 @@
 
 - EC-16: 선택 경로가 0x이고 보내는 토큰 또는 받는 토큰의 USD 단가가 없거나 조회에 실패하면 가격 영향은 알 수 없음(`data-severity=unknown`)이고 `price-impact-too-high`로 막지 않는다 — 검증: 통합 테스트 [제안 후 승인]
 - EC-22: 선택 경로가 0x이고 USD 단가가 조회 중이면 견적 상태는 `loading`이다 — 검증: 통합 테스트 (단가 요청 붙잡기) [사용자 결정]
+- EC-27: 선택 경로가 0x이고 보내는 금액의 USD 환산값이 0이면 가격 영향은 알 수 없음(`data-severity=unknown`)이고 `price-impact-too-high`로 막지 않는다 — 검증: 단위 테스트, 통합 테스트 [사용자 결정]
 
 ## 미결정 사항
 
