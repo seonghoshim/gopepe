@@ -33,15 +33,17 @@
 - DoD-7: ETH ↔ WETH는 지금처럼 견적 없이 `wrap`이고 0x를 요청하지 않는다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 - DoD-8: 0x 요청의 `slippagePpm`은 F4 슬리피지 설정값이다(0.1% → 1000, 0.5% → 5000, 1.0% → 10000) — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 - DoD-9: 선택 경로가 0x이면 최소 수령량은 0x 응답의 `minBuyAmount`다. V3이면 지금 계산 그대로다 — 검증: 통합 테스트 [제안 후 승인]
+- DoD-29: 창 포커스가 돌아오면 V3와 같이 0x 견적도 즉시 다시 요청한다 — 검증: 통합 테스트 (focus 이벤트, 요청 기록) [사용자 결정]
+- DoD-30: 지갑 복원 중에는 0x를 요청하지 않고, 복원이 끝나면 연결이면 `/quote`, 미연결이면 `/price`를 요청한다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 
 ### 3.2 경로 표시
 
 - DoD-10: 견적 정보의 "수수료 티어" 행(`quote-fee-tier`)을 "경로" 행(`quote-route`)으로 대체한다 — 검증: 통합 테스트 (`data-testid`) [제안 후 승인]
 - DoD-11: `quote-route[data-source]`는 선택 경로(`v3` | `0x`)다 — 검증: 통합 테스트 [사용자 결정]
 - DoD-12: 선택 경로가 V3이면 경로 요약에 수수료 티어를 표시한다 — 검증: 통합 테스트 (`data-fee`) [제안 후 승인]
-- DoD-13: 선택 경로가 0x이면 경로 요약에 `route.tokens`의 경유 토큰을 표시한다 — 검증: 통합 테스트 [사용자 결정]
-- DoD-14: 두 견적이 모두 성공하면 경로 요약에 선택 경로가 다른 경로보다 더 받는 양을 표시한다 — 검증: 통합 테스트 (`data-*` 속성) [사용자 결정]
-- DoD-15: 경로 행을 누르면 그 자리에 `quote-route-details`가 펼쳐지고, 0x 경로의 `route.fills` 항목마다 `quote-route-fill`(from·to·source·proportionBps)을 하나씩 표시한다 — 검증: 통합 테스트 [사용자 결정]
+- DoD-13: 선택 경로가 0x이면 경로 요약에 `route.tokens`의 경유 토큰을 표시한다 — 검증: 통합 테스트 (`data-via`) [사용자 결정]
+- DoD-14: 두 견적이 모두 성공하면 경로 요약에 선택 경로가 다른 경로보다 더 받는 양을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw`) [사용자 결정]
+- DoD-15: 경로 행을 누르면 그 자리에 `quote-route-details`가 펼쳐지고, 0x 경로의 `route.fills` 항목마다 `quote-route-fill`을 하나씩 표시한다 — 검증: 통합 테스트 (`aria-expanded`, `quote-route-fill`의 data 속성) [사용자 결정]
 
 ### 3.3 가격 영향
 
@@ -63,7 +65,7 @@
 - DoD-25: 0x 프록시는 RPC 프록시와 같은 Origin 검사를 한다 — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-26: 0x 프록시는 §4.1의 허용 쿼리만 상류로 전달한다 — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-27: 0x 프록시는 상류 요청에 `0x-api-key`와 `0x-version: v2` 헤더를 붙인다 — 검증: 라우트 단위 테스트 [사용자 결정]
-- DoD-28: `ZEROX_API_KEY`가 없는 환경에서 기존 V3 동작이 그대로이고 기존 단위·통합·E2E 테스트가 통과한다 — 검증: `bun run test`, `bun run test:e2e` [사용자 결정]
+- DoD-28: `ZEROX_API_KEY`가 없는 환경에서 기존 V3 동작이 그대로이고 기존 단위·통합·E2E 테스트가 §4.5 개정 밖에서는 수정 없이 통과한다 — 검증: `bun run test`, `bun run test:e2e` [사용자 결정]
 
 ## 4. 인터페이스 계약
 
@@ -72,6 +74,8 @@
 - 환경 변수: `ZEROX_API_KEY`(서버 전용, `NEXT_PUBLIC_` 없음) [사용자 결정]
 - `GET /api/0x/[chainId]/price`, `GET /api/0x/[chainId]/quote`. 상류는 `https://api.0x.org/swap/allowance-holder/price`·`/quote`다 [사용자 결정]
 - 허용 쿼리: `sellToken`, `buyToken`, `sellAmount`, `slippagePpm`, `taker`. `quote`는 `taker`가 필수다. 그 밖의 쿼리는 전달하지 않는다 [제안 후 승인]
+- 쿼리 오류(400): `sellToken`·`buyToken`·`sellAmount` 누락, `quote`의 `taker` 누락, 주소가 `0x`와 hex 40자가 아님, `sellAmount`가 양의 정수 문자열이 아님, `slippagePpm`이 0 이상의 정수 문자열이 아님 [제안 후 승인]
+- 판정 순서: 체인 → Origin → 쿼리 → 키 → 상류 [제안 후 승인]
 - 성공 응답: 상태 200, 0x 응답 JSON 그대로 [제안 후 승인]
 - 오류 응답: 404 미지원 체인, 403 Origin 거절, 400 쿼리 오류, 503 키 없음, 502 상류 오류(상류 429 포함), 504 시간 초과 [제안 후 승인]
 - 0x 요청의 ETH 주소 표기는 `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE`다 [제안 후 승인]
@@ -86,12 +90,25 @@
 - `source`가 `0x`이면 `fills`(`from`·`to`·`source`·`proportionBps`), `tokens`(`route.tokens`), `minBuyAmount`, `allowanceTarget`, `transaction`(`to`·`data`·`value`)을 둔다 [제안 후 승인]
 - 견적 상태는 0x 사용 불가 여부를 드러낸다(§5.2) [제안 후 승인]
 
-### 4.4 data-testid
+### 4.4 DOM
 
-- `quote-route[data-source=v3|0x]`: 경로 행 [제안 후 승인]
+- `quote-route`: 경로 행. `aria-expanded`를 둔다 [제안 후 승인]
+  - `data-source`: `v3` | `0x` [제안 후 승인]
+  - `data-fee`: 선택 경로가 V3일 때 수수료 티어 [제안 후 승인]
+  - `data-via`: 선택 경로가 0x일 때 경유 토큰 주소. 소문자, 쉼표 구분. 경유 토큰이 없으면 빈 문자열 [제안 후 승인]
+  - `data-advantage-raw`: 선택 경로 수령량 − 다른 경로 수령량(raw 정수 문자열, 음수 가능). 다른 경로 견적이 없으면 속성이 없다 [제안 후 승인]
+  - `data-zerox`: `ok` | `no-liquidity` | `unavailable` | `no-key` [제안 후 승인]
 - `quote-route-details`: 펼친 경로 상세 [제안 후 승인]
-- `quote-route-fill`: 0x fill 한 항목 [제안 후 승인]
+- `quote-route-fill`: 0x fill 한 항목. `data-from`·`data-to`(소문자 주소), `data-source`(0x 소스 이름 그대로), `data-proportion-bps` [제안 후 승인]
+- `quote-price-impact[data-severity]`에 `unknown`을 더한다 [제안 후 승인]
 - `quote-fee-tier`를 제거한다 [제안 후 승인]
+
+### 4.5 이전 스펙 개정
+
+- F3 동결 테스트의 `quote-fee-tier[data-fee]` 판정은 `quote-route[data-fee]` 판정으로 바꾸는 판정 보조 수정만 허용한다. 테스트 의도와 it 이름은 바꾸지 않는다 [사용자 결정]
+- F4 DoD-24(`getAmountOutMinimum(quote.amountOut, slippageBps)`)는 선택 경로가 V3일 때만 적용한다. 0x 경로는 DoD-9를 따른다 [사용자 결정]
+- F4 DoD-23(슬리피지 변경 시 새 견적 RPC 요청 없음)은 그대로 유지한다 [사용자 결정]
+- 이 기능 때문에 그 밖의 동결 테스트가 깨지면 고치기 전에 보고하고, 이 절에 추가하는 사용자 승인을 받은 뒤 고친다 [사용자 결정]
 
 ## 5. 엣지 케이스와 실패 시나리오
 
@@ -99,29 +116,35 @@
 
 - EC-1: V3와 0x 견적이 모두 끝날 때까지 견적 상태는 `loading`이다 — 검증: 통합 테스트 (fetch stub 지연) [사용자 결정]
 - EC-2: 0x 프록시의 상류 요청이 5초를 넘기면 시간 초과 응답(504)을 돌려주고, 앱은 이를 0x 사용 불가로 본다 — 검증: 라우트 단위 테스트, 통합 테스트 [사용자 결정]
-- EC-3: 체인, 토큰, 금액, 연결 계정 중 하나가 바뀌면 즉시 `loading`이 되고, 바뀌기 전 입력의 0x 응답은 표시와 상태에 반영하지 않는다 — 검증: 통합 테스트 (fetch stub 지연) [제안 후 승인]
+- EC-3: 체인, 토큰, 금액, 연결 계정, 슬리피지 중 하나가 바뀌면 즉시 `loading`이 되고, 바뀌기 전 입력의 0x 응답은 표시와 상태에 반영하지 않는다 — 검증: 통합 테스트 (fetch stub 지연) [제안 후 승인]
 - EC-4: 서명 대기·pending 중 도착한 갱신 견적은 진행 중인 전송의 경로와 `transaction`을 바꾸지 않는다 — 검증: 통합 테스트 [제안 후 승인]
+- EC-17: 슬리피지만 바뀌면 0x는 다시 요청하고 V3는 견적 RPC를 다시 보내지 않으며, 이전 0x `minBuyAmount`를 쓰지 않는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 
 ### 5.2 0x 실패
 
 - EC-5: 키 없음, HTTP 오류, 429, 시간 초과, 응답 검증 실패는 모두 0x 사용 불가다 — 검증: 통합 테스트 (fetch stub) [사용자 결정]
-- EC-6: 0x 응답의 체인·토큰·보내는 금액이 요청과 다르면 응답 검증 실패다 — 검증: 단위 테스트 [제안 후 승인]
-- EC-7: 0x 응답의 `allowanceTarget` 또는 `transaction.to`가 §4.2 허용 목록 밖이면 응답 검증 실패이고 승인·전송하지 않는다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인]
+- EC-6: 0x 응답의 토큰·보내는 금액이 요청과 다르면 응답 검증 실패다. 체인은 요청 경로로 정해진 것으로 보고 비교하지 않는다 — 검증: 단위 테스트 [제안 후 승인]
+- EC-7: 0x 응답의 `allowanceTarget` 또는 `transaction.to`가 §4.2 허용 목록 밖이면 응답 검증 실패이고 승인·전송하지 않는다. 보내는 토큰이 ETH이면 `allowanceTarget`은 검사하지 않고 `transaction.to`만 검사한다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인]
 - EC-8: V3 성공 + 0x 사용 불가 또는 `liquidityAvailable: false`이면 V3 경로다 — 검증: 통합 테스트 [사용자 결정]
 - EC-9: V3 `no-route` + 0x `liquidityAvailable: false`이면 `no-route`다 — 검증: 통합 테스트 [사용자 결정]
 - EC-10: V3 `no-route` + 0x 사용 불가이면, 키 없음은 `no-route`, 그 밖은 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
 - EC-11: V3 `error` + 0x 성공이면 0x 경로다 — 검증: 통합 테스트 [사용자 결정]
 - EC-12: V3 `error` + 0x 사용 불가 또는 `liquidityAvailable: false`이면 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
-- EC-13: 0x 사용 불가로 V3 경로가 선택되면 경로 상세에 0x 견적 없음을 표시하고, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (`data-*` 속성) [사용자 결정]
+- EC-13: 0x 사용 불가로 V3 경로가 선택되면 `quote-route[data-zerox]`가 `ok`가 아니고 경로 상세에 0x 견적 없음을 표시하며, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (`data-zerox`, `primary-button[data-state]`) [사용자 결정]
 
 ### 5.3 승인 경로 우대
 
 - EC-14: V3 대상(SwapRouter02)과 0x 대상(`allowanceTarget`)의 allowance를 모두 읽는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
-- EC-15: 한쪽 경로만 allowance가 보내는 금액 이상이고, 다른 쪽이 더 받는 양이 allowance가 충분한 경로 수령량의 0.1%(10bps) 이하이면 allowance가 충분한 경로를 고른다 — 검증: 단위 테스트 (선택 함수) [사용자 결정]
+- EC-15: 연결 상태에서 한쪽 경로만 allowance가 보내는 금액 이상이고, 다른 쪽이 더 받는 양이 allowance가 충분한 경로 수령량의 0.1%(10bps) 이하이면 allowance가 충분한 경로를 고른다 — 검증: 단위 테스트 (선택 함수) [사용자 결정]
+- EC-18: 연결 상태에서는 두 대상 allowance 읽기가 끝날 때까지 견적 상태가 `loading`이다 — 검증: 통합 테스트 (요청 붙잡기) [사용자 결정]
+- EC-19: allowance 읽기가 실패하면 승인 경로 우대 없이 DoD-2로 고른다 — 검증: 통합 테스트 [사용자 결정]
+- EC-20: 미연결이면 승인 경로 우대를 하지 않는다 — 검증: 통합 테스트 [사용자 결정]
+- EC-21: 승인 경로 우대로 수령량이 적은 경로를 고르면 `data-advantage-raw`는 음수이고, 화면은 승인된 경로로 적게 받음을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw` 부호) [사용자 결정]
 
 ### 5.4 가격 영향
 
-- EC-16: 선택 경로가 0x이고 보내는 토큰 또는 받는 토큰의 USD 단가가 없으면 가격 영향은 알 수 없음이고 `price-impact-too-high`로 막지 않는다 — 검증: 통합 테스트 [제안 후 승인]
+- EC-16: 선택 경로가 0x이고 보내는 토큰 또는 받는 토큰의 USD 단가가 없거나 조회에 실패하면 가격 영향은 알 수 없음(`data-severity=unknown`)이고 `price-impact-too-high`로 막지 않는다 — 검증: 통합 테스트 [제안 후 승인]
+- EC-22: 선택 경로가 0x이고 USD 단가가 조회 중이면 견적 상태는 `loading`이다 — 검증: 통합 테스트 (단가 요청 붙잡기) [사용자 결정]
 
 ## 미결정 사항
 
