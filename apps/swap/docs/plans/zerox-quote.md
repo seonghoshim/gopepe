@@ -404,4 +404,27 @@
 
 ## 테스트 설계 증거
 
-미실시
+- 상태: 동결 (사람 승인 2026-11-30). 마지막 reviewer(5회차) 판정은 NEEDS-DECISION이었고, 사람 결정 2건을 스펙에 반영하고 나머지 finding을 골격에 고친 뒤 재검토 없이 동결했다(사용자 결정)
+- 기준 스펙: docs/specs/zerox-quote.md (커밋 95aee99, 항목 58개)
+- 골자 digest: 38033f85070ad008 (`check-skeleton.py --exempt DoD-24,DoD-28`, case 연결 56개, 제외 2개, case 75개)
+- 골격 파일:
+  - `__tests__/lib/zerox-quote.test.ts` (T-10)
+  - `__tests__/lib/swap-route.test.ts` (T-10)
+  - `__tests__/api/zerox-proxy.test.ts` (T-11)
+  - `__tests__/swap/zerox-quote-read.test.tsx` (T-12)
+  - `__tests__/swap/zerox-route-display.test.tsx` (T-13)
+  - `__tests__/swap/zerox-execution.test.tsx` (T-14)
+  - `e2e/zerox-quote.spec.ts` (T-17)
+- reviewer: 5회(새 general-purpose 에이전트, 매회 파일 무변경 확인). finding 14 → 8 → 5 → 5 → 9. 자동 반복 3회 뒤 사용자 승인으로 4·5회차를 진행했다
+- 검토 중 찾아 스펙에 반영한 결함: §4.5 이전 스펙 개정 범위, EC-18 ETH 기존 흐름 문구, EC-13 판정 수단, 상류 `chainId` 전달(DoD-31), `/price` 응답 검증(EC-26), 보내는 USD 0의 가격 영향(EC-27)
+- 사람 확정:
+  - 제외: DoD-24(`bun run check:build` 명령으로 확인), DoD-28(기존 테스트 전체 명령으로 확인)
+  - 계약으로만 둠: §4.1의 0x 요청 ETH 표기(`0xEeee…`)는 자동 검증 대상이 아니다. 구현·검증 단계에서 코드 대조로 확인한다
+  - 계획 밖 연결: DoD-18의 0 초기화 규칙은 E2E 대신 T-14 통합 테스트가 덮는다. DoD-31은 T-11, EC-26은 T-10·T-12, EC-27은 T-10·T-13이 덮는다
+  - mock 경계: 계획 §1 "mock 경계"대로
+- 미검증·검증 불가:
+  - 실제 0x API 응답 형태와 호환성(배포 후 실제 키로 수동 확인)
+  - 실제 AllowanceHolder·Settler 컨트랙트 실행(E2E는 같은 주소의 가짜 실행기)
+  - Base·Arbitrum 체인 실행(E2E는 Ethereum 포크만)
+  - 실제 브라우저 탭 스로틀링·타이밍
+- 마지막 reviewer의 관찰(요구 아님): DoD-23 실패 표본은 일부 상태만 쓴다. E2E의 maxUint256 allowance는 스왑 전에 읽어야 한다(USDC처럼 max도 차감하는 토큰). EC-7 통합 case의 `wallet_sendCalls` 0건은 배치 지갑 표본이 없어 항상 참이다
