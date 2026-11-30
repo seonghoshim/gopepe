@@ -133,13 +133,13 @@
 - EC-10: V3 `no-route` + 0x 사용 불가이면, 키 없음은 `no-route`, 그 밖은 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
 - EC-11: V3 `error` + 0x 성공이면 0x 경로다 — 검증: 통합 테스트 [사용자 결정]
 - EC-12: V3 `error` + 0x 사용 불가 또는 `liquidityAvailable: false`이면 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
-- EC-13: 0x 사용 불가로 V3 경로가 선택되면 `quote-route[data-zerox]`가 `ok`가 아니고 경로 상세에 0x 견적 없음을 표시하며, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (`data-zerox`, `primary-button[data-state]`) [사용자 결정]
+- EC-13: 0x 사용 불가로 V3 경로가 선택되면 `quote-route[data-zerox]`가 `ok`가 아니고 경로 상세에 0x 견적 없음을 표시하며, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (경로 상세의 0x 견적 없음 표시는 `quote-route-details`가 펼쳐진 상태의 `quote-route[data-zerox]` 값으로 판정, `primary-button[data-state]`) [사용자 결정]
 
 ### 5.3 승인 경로 우대
 
 - EC-14: V3 대상(SwapRouter02)과 0x 대상(`allowanceTarget`)의 allowance를 모두 읽는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 - EC-15: 연결 상태에서 한쪽 경로만 allowance가 보내는 금액 이상이고, 다른 쪽이 더 받는 양이 allowance가 충분한 경로 수령량의 0.1%(10bps) 이하이면 allowance가 충분한 경로를 고른다 — 검증: 단위 테스트 (선택 함수) [사용자 결정]
-- EC-18: 연결 상태에서 V3와 0x 견적이 모두 성공했으면 두 대상 allowance 읽기가 끝날 때까지 견적 상태가 `loading`이다. 한쪽 견적만 성공했거나 보내는 토큰이 ETH이면 기다리지 않고 기존 흐름(견적 `success`, 주 버튼 `checking-allowance`)을 따른다 — 검증: 통합 테스트 (요청 붙잡기) [사용자 결정]
+- EC-18: 연결 상태에서 V3와 0x 견적이 모두 성공했으면 두 대상 allowance 읽기가 끝날 때까지 견적 상태가 `loading`이다. 한쪽 견적만 성공했거나 보내는 토큰이 ETH이면 기다리지 않고 기존 흐름(견적 `success`. 주 버튼은 ERC-20 입력이면 allowance 확인 중 `checking-allowance`, ETH 입력이면 `swap-ready`)을 따른다 — 검증: 통합 테스트 (요청 붙잡기) [사용자 결정]
 - EC-19: allowance 읽기가 실패하면 승인 경로 우대 없이 DoD-2로 고른다 — 검증: 통합 테스트 [사용자 결정]
 - EC-20: 미연결이면 승인 경로 우대를 하지 않는다 — 검증: 통합 테스트 [사용자 결정]
 - EC-21: 승인 경로 우대로 수령량이 적은 경로를 고르면 `data-advantage-raw`는 음수이고, 화면은 승인된 경로로 적게 받음을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw` 부호) [사용자 결정]
