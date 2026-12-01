@@ -33,7 +33,7 @@
 ### T-1 — 사전 확인
 
 - 사이드: 조사
-- 상태: 대기
+- 상태: 검증대기
 - 목적: AllowanceHolder 주소, 가짜 실행기, 0x 응답 형태, 테스트·E2E 스텁 방식, 동결 테스트 노출, check:build 확장을 저장소 밖에서 확인한다
 - 선행: 없음
 - 연결 항목: DoD-18, DoD-20, DoD-21, DoD-24, DoD-28, EC-7, EC-18
@@ -50,12 +50,12 @@
   - (h) 0x 대상 allowance와 0x 포커스 갱신을 넣은 WAF 최악 산정
 - 실행 명령: `anvil --fork-url $ETH_MAINNET_RPC_URL --fork-block-number 26250000 --port 8575`, 같은 포크 `--block-time 1 --port 8576`, `cast code`, `cast rpc`, `cast send`, 저장소 밖 `bun` 스크립트·`forge build`, 사본에서 `bunx tsc --noEmit`·`bun run test`
 - 수정 금지: 저장소 파일
-- 구현 기록: 없음
+- 구현 기록: general-purpose(조사 전용 에이전트 없음, 이전 계획 선례), 저장소 밖 `/root/study/.pipeline-scratch/zerox-quote/t1/`, 2026-12-01. 저장소 수정 없음, 8575·8576·18575 종료 확인. anvil/forge 1.8.1, solc 0.8.28, next 16.4.6, bun 1.4.2. (a) AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734` 코드가 포크·Ethereum·Base·Arbitrum에 동일. `allowanceTarget`은 nullable(ETH 입력이면 null), `route.fills[].proportionBps`는 문자열, `route.tokens`는 `{address,symbol}`이고 sell·buy 토큰을 포함하므로 경유 토큰은 둘을 뺀 나머지, `liquidityAvailable:false` 응답은 `liquidityAvailable`·`zid`뿐. (b) 가짜 실행기 `FakeZeroExExecutor`(`fakeSwap(address,uint256,address,uint256)` selector `0xdf57da0e`, 런타임 1020 bytes, 리터럴 `t1/fake-executor.literal.ts`, 소스 `t1/executor/src/FakeZeroExExecutor.sol`)를 AH 주소에 setCode해 ERC-20·USDT 0 초기화·ETH 입력·Simple7702 executeBatch(원자 원복) 모두 체결, snapshot/revert 원복 확인. V3 no-route 표본 DAI→PENDLE(`e2e/quote.spec.ts:311`). 받는 토큰은 `anvil_dealERC20(AH, …)`. (c) ① 채택(사용자 확정 2026-12-01): `config/e2e.ts`에 `E2E_ZEROX_STUB_PORT`, `config/zerox-proxy.ts` E2E 분기 `http://127.0.0.1:${E2E_ZEROX_STUB_PORT}/swap/allowance-holder`, `playwright.config.ts` webServer에 스텁(`bun e2e/support/zerox-stub-server.ts`)과 앱 env `ZEROX_API_KEY: "e2e-fake-key"`. 스텁은 쿼리 echo + 규칙(`POST /__control/rules`, `DELETE /__control`, `GET /__control/requests`), 기본 응답 유동성 없음, `/quote`에만 `transaction{to:AH,data:fakeSwap(...),value}`. 프로토타입 `t1/stub/zerox-stub-server.ts`. (d) `routeMatch` 추가(정확 URL 우선)와 `/api/0x/` 기본 503 프로토타입으로 사본 `bun run test` 전체 통과. (e) AbortController 5초 경합 가짜 타이머 판정, Next 16 typegen `/api/0x/[chainId]/price|quote` 확인. (f) B2 채택(사용자 확정): `source` 선택 판별 union + 0x variant `fee?: undefined` + V3 읽기 결과 타입 `V3SwapQuote` 분리 + 0x 가격 영향 nullable. 동결 테스트 tsc 3줄은 스펙 §4.5 추가 항목으로 판정 보조 수정. 확인 대상 F5 `approve-swap-button:341`, F10 `network-fee-display:1471`, F4 `slippage-quote:615` 사본 통과. §4.5 보고 후보(EC-3 계정 변경, T-15에서 실측 후 결정): `approve-swap-button.test.tsx:343`, `token-allowance.test.tsx:436`, `network-fee-refresh.test.tsx:1434`, `swap-execution-progress.test.tsx:888`, `batch-progress.test.tsx:1206`, `balances.test.tsx:751`. (g) 카나리아는 키만 있는 형태로 static·server 0건. 일반 빌드 서버 `.js`에 E2E 분기 없음(단 `.js.map`에 `config/zerox-proxy.ts` 원문이 남아 `127.0.0.1` 3건). (h) WAF 최악 119 + 0x 대상 allowance 포커스 1건 = 120/120, 경로 전환·0x 성공↔실패 시 초과 가능 → 그대로 두고 운영 관찰(사용자 확정)
 
 ### T-2 — 0x 프록시 라우트·서버 설정·빌드 검사
 
 - 사이드: 백엔드
-- 상태: 대기
+- 상태: 진행
 - 목적: 0x 프록시 두 라우트, 서버 전용 키 읽기, 카나리아, 환경 변수 예시를 만든다
 - 선행: T-1
 - 연결 항목: DoD-24, DoD-25, DoD-26, DoD-27, DoD-28, EC-2, EC-5
@@ -69,7 +69,7 @@
 ### T-3 — 프론트 config·lib 순수 함수와 타입
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 진행
 - 목적: 0x 클라이언트 설정, SwapQuote 확장, 파싱·검증, 실패 조합·선택·우대·가격 영향·더 받는 양, 0x approve·배치 조립, 주 버튼·수수료 조립의 0x 대응을 만든다
 - 선행: T-1
 - 연결 항목: DoD-2, DoD-8, DoD-14, DoD-16, DoD-17, DoD-18, DoD-21, DoD-22, EC-6, EC-7, EC-8, EC-9, EC-10, EC-11, EC-12, EC-15, EC-16, EC-19, EC-20, EC-21
@@ -153,7 +153,7 @@
 ### T-9 — 테스트 지원 확장: fetch 라우팅·0x 프록시 스텁
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 진행
 - 목적: 쿼리가 붙은 0x 요청을 라우팅·기록·제어하고 기존 테스트 기본 환경을 키 없음으로 둔다
 - 선행: T-1
 - 연결 항목: DoD-28

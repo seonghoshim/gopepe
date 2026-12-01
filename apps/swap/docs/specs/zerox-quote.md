@@ -1,7 +1,7 @@
 # 스펙: zerox-quote (0x Swap API 연동)
 
-- 상태: 확정
-- 최종 갱신: 2026-11-30
+- 상태: 구현중
+- 최종 갱신: 2026-12-01
 
 ## 1. 목표
 
@@ -110,6 +110,7 @@
 - F3 동결 테스트의 `quote-fee-tier[data-fee]` 판정은 `quote-route[data-fee]` 판정으로 바꾸는 판정 보조 수정만 허용한다. 테스트 의도와 it 이름은 바꾸지 않는다 [사용자 결정]
 - F4 DoD-24(`getAmountOutMinimum(quote.amountOut, slippageBps)`)는 선택 경로가 V3일 때만 적용한다. 0x 경로는 DoD-9를 따른다 [사용자 결정]
 - F4 DoD-23(슬리피지 변경 시 새 견적 RPC 요청 없음)은 그대로 유지한다 [사용자 결정]
+- `SwapQuote`를 `source` 판별 union으로 바꿔 타입 검사가 깨지는 동결 테스트 3줄(`__tests__/swap/batch-send.test.tsx:307`, `__tests__/swap/native-eth-swap.test.tsx:456`, `__tests__/swap/quote-display.test.tsx:314`)은 `source`로 타입을 좁히는 판정 보조 수정만 허용한다 [사용자 결정]
 - 이 기능 때문에 그 밖의 동결 테스트가 깨지면 고치기 전에 보고하고, 이 절에 추가하는 사용자 승인을 받은 뒤 고친다 [사용자 결정]
 
 ## 5. 엣지 케이스와 실패 시나리오
