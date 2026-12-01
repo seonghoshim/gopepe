@@ -3,7 +3,7 @@
 - 상태: 승인
 - 스펙: docs/specs/zerox-quote.md
 - 기준 코드: e832def (branch feat/zerox-quote)
-- 최종 갱신: 2026-11-30
+- 최종 갱신: 2026-12-01
 
 ## 1. 구현 전략
 
@@ -33,7 +33,7 @@
 ### T-1 — 사전 확인
 
 - 사이드: 조사
-- 상태: 검증대기
+- 상태: 완료
 - 목적: AllowanceHolder 주소, 가짜 실행기, 0x 응답 형태, 테스트·E2E 스텁 방식, 동결 테스트 노출, check:build 확장을 저장소 밖에서 확인한다
 - 선행: 없음
 - 연결 항목: DoD-18, DoD-20, DoD-21, DoD-24, DoD-28, EC-7, EC-18
@@ -55,7 +55,7 @@
 ### T-2 — 0x 프록시 라우트·서버 설정·빌드 검사
 
 - 사이드: 백엔드
-- 상태: 진행
+- 상태: 완료
 - 목적: 0x 프록시 두 라우트, 서버 전용 키 읽기, 카나리아, 환경 변수 예시를 만든다
 - 선행: T-1
 - 연결 항목: DoD-24, DoD-25, DoD-26, DoD-27, DoD-28, EC-2, EC-5
@@ -64,12 +64,12 @@
 - 완료 조건: 연결 항목 충족. 키가 응답·로그에 없다. 허용 밖 쿼리는 거절하지 않고 버린다. rpc-proxy는 export 외 불변. 일반 빌드에 E2E 상류 URL이 없다 — 검증: T-11, T-18 `bun run check:build`
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run test __tests__/api`, `bun run build`
 - 수정 금지: config/rpc.ts, export 외 rpc-proxy, config/wagmi.ts, config/e2e-mock.ts, 다른 lib, hooks, providers, components, 테스트 파일, playwright.config.ts
-- 구현 기록: 없음
+- 구현 기록: seongho:backend-dev, 작성 영역 `config/zerox-proxy.ts`·`lib/zerox-proxy.ts`·`app/api/0x/[chainId]/price/route.ts`·`app/api/0x/[chainId]/quote/route.ts`(신규), `lib/rpc-proxy.ts`(isSameSiteRequest export만), `config/e2e.ts`(`E2E_ZEROX_STUB_PORT = 8548`), `scripts/check-build-artifacts.ts`(키 카나리아 `KEY_CANARIES`), `.env.example`. 수정 0/3. typecheck 자기 파일 통과, `bun run test __tests__/api` 통과, build 통과(카나리아 static 0건, `.js`에 E2E URL 0건). `bun run lint` 실패 73건은 모두 동결 골격 `it.todo`의 warn-todo로 T-10~T-14 본문 채우기 뒤 해소(오케스트레이터 판단, T-2 파일만 oxlint 0건). E2E URL 자동 검사는 check:build에 넣지 않음(T-18에서 필요 시 `.js` 대상) / 수정 1/3(2026-12-01): 원인은 스펙 결함 — 브라우저는 같은 출처 GET에 Origin을 붙이지 않아 모든 브라우저 0x 요청이 403(T-17 E2E에서 발견, 통합 테스트는 프록시를 fetch 스텁으로 대신해 놓침). 사용자 결정으로 DoD-25 개정(Origin 있으면 기존 검사, 없으면 `Sec-Fetch-Site: same-origin`만 허용). `lib/zerox-proxy.ts`에 `isSameSiteZeroExRequest` 래퍼, `lib/rpc-proxy.ts` 동작 불변. typecheck 0, rpc-proxy 테스트 통과
 
 ### T-3 — 프론트 config·lib 순수 함수와 타입
 
 - 사이드: 프론트
-- 상태: 진행
+- 상태: 완료
 - 목적: 0x 클라이언트 설정, SwapQuote 확장, 파싱·검증, 실패 조합·선택·우대·가격 영향·더 받는 양, 0x approve·배치 조립, 주 버튼·수수료 조립의 0x 대응을 만든다
 - 선행: T-1
 - 연결 항목: DoD-2, DoD-8, DoD-14, DoD-16, DoD-17, DoD-18, DoD-21, DoD-22, EC-6, EC-7, EC-8, EC-9, EC-10, EC-11, EC-12, EC-15, EC-16, EC-19, EC-20, EC-21
@@ -78,12 +78,12 @@
 - 완료 조건: 연결 항목 판정 함수가 있다. swap-transaction·batch-calls 불변. V3 입력은 기존 판정과 같다. source 필수·선택은 T-1 (f)를 따른다 — 검증: T-10, `bun run test __tests__/lib`
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run test __tests__/lib`
 - 수정 금지: lib/swap-transaction.ts, lib/batch-calls.ts, lib/rpc-proxy.ts, config/zerox-proxy.ts, config/contracts.ts, hooks, providers, components, 테스트 파일
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev, 작성 영역 `config/zerox.ts`·`lib/zerox-quote.ts`·`lib/swap-route.ts`·`lib/zerox-transaction.ts`(신규), `lib/swap-quote.ts`(`V3SwapQuote`·`ZeroExSwapQuote`·`SwapQuote` union·`isZeroExSwapQuote`, `SwapQuoteResult`는 V3로 좁힘), `lib/primary-button-state.ts`(가격 영향 null이면 등급 null), `lib/network-fee.ts`(`buildZeroExNetworkFeeTxRequest` 추가). 수정 0/3. `bun run test __tests__/lib` 통과. typecheck: 예상 동결 3줄(§4.5) + 범위 밖 6건(`components/quote-details.tsx` 3, `providers/network-fee-provider.tsx` 1, `providers/swap-execution-provider.tsx` 2)은 T-5~T-8에서 해소 예정. 결정 메모: 0x 가격 영향은 파싱 결과에 없고 T-5가 `calculateZeroExPriceImpactBps`로 채운다, 배치 0x value 0도 싣는다, `liquidityAvailable` 비불리언·형태 불일치 응답은 invalid
 
 ### T-4 — 0x 읽기 함수·훅과 allowance spender 확장
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 완료
 - 목적: 프록시를 부르는 0x 읽기와 주기·포커스·복원 조건 쿼리 훅을 만들고 allowance 읽기가 spender를 받게 한다
 - 선행: T-3
 - 연결 항목: DoD-1, DoD-4, DoD-5, DoD-6, DoD-8, DoD-29, DoD-30, EC-2, EC-5, EC-10, EC-14
@@ -92,12 +92,12 @@
 - 완료 조건: 연결 항목 충족. V3 대상 allowance 키·요청 수 불변. SSR에서 queryFn 미실행 — 검증: T-12
 - 실행 명령: `bun run typecheck`, `bun run lint`
 - 수정 금지: hooks/use-swap-quote-read.ts, providers, components, T-3 파일, 테스트 파일
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev(T-3 에이전트 이어서), 작성 영역 `lib/read-zerox-quote.ts`·`hooks/use-zerox-quote-read.ts`(신규), `hooks/use-token-allowance-read.ts`(spender 입력·키 마지막 요소, 기본 SwapRouter02, 무효화 접두어 불변). 수정 0/3. 새 typecheck 오류 0(기존 9건 유지), 자기 파일 oxlint 0, 회귀 `token-allowance`·`approve-swap-button` 통과. 결정 메모: 프록시 fetch `cache: "no-store"`, 훅 반환 `{ data, isError, request }`
 
 ### T-5 — 견적·allowance provider 결합
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 완료
 - 목적: V3·0x·allowance·단가 대기 규칙으로 경로를 고르고 선택 경로 기준 견적·allowance·최소 수령량과 표시용 경로 정보를 제공한다
 - 선행: T-4
 - 연결 항목: DoD-1, DoD-2, DoD-3, DoD-4, DoD-7, DoD-9, DoD-16, DoD-17, DoD-30, EC-1, EC-3, EC-8, EC-9, EC-10, EC-11, EC-12, EC-14, EC-15, EC-16, EC-17, EC-18, EC-19, EC-20, EC-21, EC-22, EC-23, EC-24, EC-25
@@ -106,12 +106,12 @@
 - 완료 조건: 연결 항목 충족. wrap 페어 0x 요청 0건. 슬리피지·계정 변경 시 V3 견적 RPC 0건. EC-18 대기는 두 견적 모두 성공 + 연결 + ERC-20 입력일 때만이고 한쪽만 성공·ETH 입력이면 success + checking-allowance 흐름이다. 선택 경로 V3에서 슬리피지 변경 시 success 유지와 즉시 재계산, 0x에서 loading. 키 없음 기본 환경에서 V3 요청 수·allowance 요청 수·상태 흐름 불변. 세 훅 반환 형태 불변 — 검증: T-12, T-15
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run test __tests__/swap`
 - 수정 금지: providers/swap-execution-provider.tsx, providers/network-fee-provider.tsx, providers/app-providers.tsx(마운트 순서 불변), lib, components, config
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev(T-3·T-4 에이전트 이어서), 작성 영역 `providers/swap-quote-provider.tsx`(V3·0x revision 분리, 결합 loading, 두 대상 allowance 읽기 이전, 가격 영향, 선택, `useSwapRoute()`·`useRouteAllowances()` 두 번째 context), `providers/token-allowance-provider.tsx`(선택 경로 대상 선택자), `hooks/use-amount-out-minimum.ts`(0x면 minBuyAmount). 수정 1/3: 원인은 스펙 빈틈(복원 중 0x 상태) — 사용자 결정으로 스펙 EC-28 추가 후 복원 중 `zeroEx` null로 수정. 결과: 새 typecheck 오류 0(알려진 9건), 자기 파일 oxlint 0, 에이전트 `bun run test` 전체 511 통과·45 todo, 오케스트레이터 회귀 6파일 55/55 통과(F5·F10·F4 확인 대상 포함). 결정 메모: 0x 읽기는 V3와 같은 300ms 반영 대기에 묶음, 0x 대상 allowance는 V3 대상과 같은 계정·토큰 조건일 때만
 
 ### T-6 — 실행 provider 0x 분기
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 완료
 - 목적: 0x 경로의 approve 대상, transaction 그대로 전송, 0x 배치를 실행한다
 - 선행: T-5
 - 연결 항목: DoD-3, DoD-18, DoD-19, DoD-20, DoD-21, DoD-23, EC-4, EC-7
@@ -120,12 +120,12 @@
 - 완료 조건: 연결 항목 충족. V3 요청 불변. 0x 전송에 gas·gasPrice 없음. 진행 중 갱신이 전송 값을 바꾸지 않는다 — 검증: T-14, T-17
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run test __tests__/swap`
 - 수정 금지: lib, hooks, components, 다른 providers, config
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev(T-3~T-5 에이전트 이어서), 작성 영역 `providers/swap-execution-provider.tsx`(approve·swap·batch의 클릭 시점 스냅샷 0x 분기, 공통부 불변). 수정 0/3. 이 파일 typecheck 오류 해소, oxlint 0, `swap-execute`·`batch-send`·`approve-swap-button`·`native-eth-swap` 31/31 통과. 결정 메모: 0x value 0도 싣는다, transaction·allowanceTarget이 없는 0x 견적은 지갑 요청 없이 끝낸다
 
 ### T-7 — 네트워크 수수료 0x 분기
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 완료
 - 목적: 0x swap 수수료를 transaction 추정으로, approve 수수료를 allowanceTarget 대상으로 낸다
 - 선행: T-5
 - 연결 항목: DoD-22
@@ -134,12 +134,12 @@
 - 완료 조건: 연결 항목 충족. 응답 gas 미사용. V3 추정 불변. NetworkFeeState 불변 — 검증: T-14
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run test __tests__/swap`
 - 수정 금지: lib, components, 다른 providers, 그 밖의 hooks
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev(새 인스턴스), 작성 영역 `providers/network-fee-provider.tsx`(0x 분기, 0x면 cachedAllowance 키 spender=allowanceTarget), `hooks/use-network-fee-reads.ts`(키에 source). 수정 0/3. 이 파일 typecheck 오류 해소, oxlint 0, network-fee 4파일 45/45 통과. 결정 메모: 추정 시점 transaction·allowanceTarget이 없으면 error, 같은 키 안 새 0x transaction은 재추정 안 함(기존 DoD-35 방식)
 
 ### T-8 — 화면: 경로 행·펼치기
 
 - 사이드: 프론트
-- 상태: 대기
+- 상태: 완료
 - 목적: 티어 행을 경로 행으로 바꾸고 §4.4 DOM, 펼친 상세, 0x 견적 없음, 가격 영향 unknown을 표시한다
 - 선행: T-5
 - 연결 항목: DoD-10, DoD-11, DoD-12, DoD-13, DoD-14, DoD-15, DoD-17, EC-13, EC-16, EC-21
@@ -148,12 +148,12 @@
 - 완료 조건: 연결 항목 충족. 새 testid는 §4.4뿐이고 quote-fee-tier가 없다. EC-13·EC-21에서 경고색·주 버튼 변화 없음. 빌드 통과 — 검증: T-13, `bun run build`
 - 실행 명령: `bun run typecheck`, `bun run lint`, `bun run build`
 - 수정 금지: lib, hooks, providers, components/primary-button.tsx, components/swap-card.tsx, app/globals.css
-- 구현 기록: 없음
+- 구현 기록: seongho:frontend-dev(새 인스턴스), 작성 영역 `components/quote-route.tsx`(신규), `components/quote-details.tsx`(quote-fee-tier 제거, 경로 행, 가격 영향 unknown). 수정 0/3. components typecheck 오류 해소, oxlint 0. build는 동결 테스트 3줄(§4.5, T-16) 때문에 TS 단계 실패. 오케스트레이터 전체 `bun run test`: 506 passed·5 failed·46 todo, 실패 5건 모두 `quote-fee-tier` 판정(quote-display 2, quote-read 2, quote-refresh 1, §4.5 허용, T-16 대상). 화면 문구(가격 영향 '알 수 없음', 경로 요약 'Uniswap V3 · 0.05%'·'0x · USDC 경유', 차이 'N 심볼 더 받음'·'승인된 경로로 N 심볼 적게 받음', '0x 견적 없음')는 에이전트가 정함 — 8단계 사용자 확인 대상
 
 ### T-9 — 테스트 지원 확장: fetch 라우팅·0x 프록시 스텁
 
 - 사이드: 테스트
-- 상태: 진행
+- 상태: 완료
 - 목적: 쿼리가 붙은 0x 요청을 라우팅·기록·제어하고 기존 테스트 기본 환경을 키 없음으로 둔다
 - 선행: T-1
 - 연결 항목: DoD-28
@@ -162,7 +162,7 @@
 - 완료 조건: 기존 export·RPC 기본 동작 불변. 확장 뒤 bun run test 결과가 T-1 (d)(f) 예측 안이다 — 검증: `bun run test`
 - 실행 명령: `bun run test`
 - 수정 금지: 제품 코드, 기존 테스트 파일, stub-eip1193, wagmi-harness, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev, 작성 영역 `__tests__/support/rpc-fetch-stub.ts`(`routeMatch` 추가만), `__tests__/support/zerox-stub.ts`(신규, `installZeroxStub`·`zeroxReply`·`ZeroxStub`·`matchZerox`), `__tests__/support/rpc-balance-stub.ts`(`zerox` 필드와 기본 503 설치, 추가만). 수정 0/3. 자기 파일 oxlint·oxfmt·tsc 0건. 오케스트레이터 실행 `bun run test`: 58 passed·6 skipped, 483 passed·73 todo(기존 테스트 전부 통과)
 - 테스트 파일·runner: 지원 파일, Vitest
 - mock 허용 경계: 전역 fetch URL 라우팅 스텁에 0x 프록시 응답을 더한 것. 실제 0x 응답 형태는 증명하지 못한다
 - 데이터 격리: 테스트마다 설치·reset
@@ -170,7 +170,7 @@
 ### T-10 — 단위 테스트
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 응답 검증, 선택·우대, 0x 가격 영향, ppm 변환의 경계를 검증한다
 - 선행: T-3
 - 연결 항목: DoD-2, DoD-8, DoD-16, EC-6, EC-7, EC-15
@@ -179,7 +179,7 @@
 - 완료 조건: 연결 항목 판정. DoD-2는 같음(V3)·0x 1 wei 많음, EC-15는 정확히 10bps(우대)·10bps+1(미우대)·양쪽 충분·양쪽 부족, DoD-16은 분수 단가·버림, EC-6은 토큰·금액 각각(체인은 판정 밖), EC-7은 두 주소 각각·ETH 입력에서 allowanceTarget 무관·대소문자, DoD-8은 세 프리셋 — 검증: 테스트
 - 실행 명령: `bun run test __tests__/lib/zerox-quote.test.ts __tests__/lib/swap-route.test.ts`
 - 수정 금지: 제품 코드, 기존 테스트, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(골격 작성자, 살 모드), `__tests__/lib/zerox-quote.test.ts` 8·`__tests__/lib/swap-route.test.ts` 7 case 채움, todo 0. 수정 0/3. 오케스트레이터 실행: 통과(T-11과 함께 3파일 28/28). 골자 동결 유지 38033f85070ad008
 - 테스트 파일·runner: 위 두 파일, Vitest
 - mock 허용 경계: 없음(순수 함수)
 - 데이터 격리: 정적 데이터
@@ -187,7 +187,7 @@
 ### T-11 — 라우트 단위 테스트
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 0x 프록시의 Origin, 허용 쿼리, 400 기준, 판정 순서, 헤더, 상태 코드, 시간 제한을 검증한다
 - 선행: T-2, T-9
 - 연결 항목: DoD-25, DoD-26, DoD-27, EC-2, EC-5
@@ -196,7 +196,7 @@
 - 완료 조건: 연결 항목 판정. Origin은 RPC 프록시와 같은 표본, 허용 밖 쿼리가 상류 URL에 없음, §4.1 400 기준 각각, 두 조건을 함께 어긴 표본으로 판정 순서, 헤더 두 값, 502(상류 4xx·5xx·429·네트워크·비JSON), 504(5초 경계 직전·직후), 키가 응답에 없음 — 검증: 테스트
 - 실행 명령: `bun run test __tests__/api/zerox-proxy.test.ts`
 - 수정 금지: 제품 코드, 테스트 지원 파일, 기존 테스트, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(골격 작성자, 살 모드), `__tests__/api/zerox-proxy.test.ts` 13 case 채움, todo 0. 상류 헤더는 `vi.mocked(globalThis.fetch).mock.calls`의 init에서 읽음. 수정 0/3. 오케스트레이터 실행 통과. 골자 동결 유지 / test-design update(DoD-25 개정): 허용·거절 case `@given` 표본 갱신(Origin 없음 + Sec-Fetch-Site 값별), 오케스트레이터 `__tests__/api` 37/37 통과
 - 테스트 파일·runner: `__tests__/api/zerox-proxy.test.ts`, Vitest node
 - mock 허용 경계: 전역 fetch(0x 상류), env stub, 가짜 타이머. 실제 상류는 증명하지 못한다(비목표)
 - 데이터 격리: 테스트마다 스텁 설치·unstubAllEnvs·타이머 원복
@@ -204,7 +204,7 @@
 ### T-12 — 통합 테스트: 0x 요청·결합·실패·갱신
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 연결·복원별 요청, 주기·포커스·숨김 탭, wrap 제외, ppm, 최소 수령량, 도착 대기, 입력·슬리피지 경합, 실패 조합, allowance 두 대상·대기·실패·미연결을 검증한다
 - 선행: T-5, T-9
 - 연결 항목: DoD-1, DoD-4, DoD-5, DoD-6, DoD-7, DoD-8, DoD-9, DoD-29, DoD-30, EC-1, EC-2, EC-3, EC-5, EC-8, EC-9, EC-10, EC-11, EC-12, EC-14, EC-17, EC-18, EC-19, EC-20, EC-23, EC-24, EC-25
@@ -213,7 +213,7 @@
 - 완료 조건: 연결 항목 판정. DoD-1 taker는 연결 계정, DoD-4는 quote 0건, DoD-30은 복원 중 0건·복원 뒤 연결 quote·미연결 price, EC-3은 체인·토큰·금액·계정 각각, EC-17은 슬리피지 변경 시 0x 1건·V3 견적 RPC 0건, EC-23은 0x 선택에서 즉시 loading·이전 minBuyAmount 미표시, EC-24는 V3 선택에서 success 유지·최소 수령량 즉시 재계산·새 0x 응답 뒤 재선택, EC-5는 503·502·504·검증 실패 각각, EC-10은 키 없음과 그 밖, EC-18은 두 견적 성공 시 allowance 붙잡기 중 loading과 한쪽만 성공·ETH 입력 대조(success + checking-allowance), EC-19는 allowance 실패 시 DoD-2 선택, EC-25는 V3 선택 중 슬리피지 변경 뒤 새 0x 응답 전까지 data-advantage-raw 없음 — 검증: 테스트
 - 실행 명령: `bun run test __tests__/swap/zerox-quote-read.test.tsx`
 - 수정 금지: 제품 코드, 테스트 지원 파일, 기존 테스트, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(골격 작성자, 살 모드), `__tests__/swap/zerox-quote-read.test.tsx` 28 case. 수정 1/3: 원인 ① 스펙 충돌(EC-3 체인 표본 vs F3 EC-13) — 사용자 결정으로 스펙 EC-3에서 체인을 빼고 F3 EC-13을 따르게 함(test-design update, case 분리), ② 본문 결함(EC-18 'V3만 성공' 표본 가격 영향 15% 초과) — 표본 규칙 수정. 오케스트레이터 실행 28/28 통과
 - 테스트 파일·runner: `__tests__/swap/zerox-quote-read.test.tsx`, Vitest jsdom
 - mock 허용 경계: §1 통합 경계에 0x 프록시 응답 스텁. 프록시 라우트는 거치지 않는다. 실제 0x·탭 스로틀링은 증명하지 못한다
 - 데이터 격리: 테스트마다 config·스텁·QueryClient 새로 생성, clearCookies, 타이머 원복
@@ -221,7 +221,7 @@
 ### T-13 — 통합 테스트: 경로 표시·가격 영향
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 경로 행 속성·펼치기·fills, data-zerox, 우대 음수, 0x 가격 영향 등급·unknown·단가 조회 중을 검증한다
 - 선행: T-8, T-9
 - 연결 항목: DoD-10, DoD-11, DoD-12, DoD-13, DoD-14, DoD-15, DoD-17, EC-13, EC-16, EC-21, EC-22
@@ -230,7 +230,7 @@
 - 완료 조건: 연결 항목 판정. DoD-10은 quote-fee-tier 없음, DoD-13은 경유 있음·없음(빈 문자열), DoD-14는 양수와 다른 경로 없을 때 속성 없음, DoD-15는 aria-expanded 전환·fill 개수와 네 속성, DoD-17은 표시 bps 300·301·1500·1501, EC-13은 data-zerox 세 값과 같은 입력 정상 대비 주 버튼 상태·등급 동일, EC-16은 in·out 단가 없음·실패 각각 unknown이고 막지 않음, EC-21은 음수, EC-22는 단가 붙잡기 중 loading — 검증: 테스트
 - 실행 명령: `bun run test __tests__/swap/zerox-route-display.test.tsx`
 - 수정 금지: 제품 코드, 테스트 지원 파일, 기존 테스트, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(골격 작성자, 살 모드), `__tests__/swap/zerox-route-display.test.tsx` 11 case. 수정 0/3. 오케스트레이터 실행 통과(T-14와 함께 19/19)
 - 테스트 파일·runner: `__tests__/swap/zerox-route-display.test.tsx`, Vitest jsdom
 - mock 허용 경계: T-12와 같음(F9 단가 스텁·붙잡기 포함)
 - 데이터 격리: T-12와 같음
@@ -238,7 +238,7 @@
 ### T-14 — 통합 테스트: 실행 스냅샷·수수료·검증 실패 차단
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 0x 수수료 추정, tx-status 규칙, 진행 중 갱신 무영향, 허용 목록 밖 응답의 승인·전송 차단을 검증한다
 - 선행: T-6, T-7, T-9
 - 연결 항목: DoD-22, DoD-23, EC-4, EC-7
@@ -247,7 +247,7 @@
 - 완료 조건: 연결 항목 판정. DoD-22는 추정 to·data·value가 transaction과 같고 응답 gas를 바꿔도 같음, EC-4는 서명 대기·pending 중 응답 변경 뒤에도 전송이 클릭 시점 값, EC-7은 전송·wallet_sendCalls·0x 대상 approve 0건 — 검증: 테스트
 - 실행 명령: `bun run test __tests__/swap/zerox-execution.test.tsx`
 - 수정 금지: 제품 코드, 테스트 지원 파일, 기존 테스트, 파일을 쓰는 실행 옵션
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(골격 작성자, 살 모드), `__tests__/swap/zerox-execution.test.tsx` 8 case(DoD-18 0 초기화 포함). 수정 0/3. 오케스트레이터 실행 통과
 - 테스트 파일·runner: `__tests__/swap/zerox-execution.test.tsx`, Vitest jsdom
 - mock 허용 경계: T-12에 스텁 EIP-1193 전송과 F10 수수료 스텁. 실제 체결은 증명하지 못한다(T-17)
 - 데이터 격리: T-12와 같음
@@ -255,7 +255,7 @@
 ### T-15 — 기존 테스트 회귀 확인
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 키 없음 기본 환경에서 기존 테스트를 수정 없이 실행해 결과를 기록한다
 - 선행: T-6, T-7, T-8, T-9
 - 연결 항목: DoD-28
@@ -264,7 +264,7 @@
 - 완료 조건: bun run test 3회, test:fork, test:e2e, typecheck 결과를 기록한다. 실패를 (1) §4.5 허용(F3 quote-fee-tier 판정), (2) 깨지지 않아야 하는 확인 대상(F5 approve-swap-button:341, F10 network-fee-display:1471, F4 slippage-quote:615 — 실패하면 제품 결함으로 보고), (3) 그 밖(§4.5 마지막 항목 절차로 보고)으로 나눈다. 고치지 않는다. 기존 digest 일치 — 검증: 명령 실행
 - 실행 명령: `bun run test`(3회), `bun run test:fork`, `bun run test:e2e`, `bun run typecheck`
 - 수정 금지: 저장소 파일
-- 구현 기록: 없음
+- 구현 기록: seongho:test-runner, 수정 없음. typecheck: §4.5 3줄만 실패. `bun run test` 3회 동일(553 passed·5 failed), 실패 5건 모두 §4.5 F3 `quote-fee-tier`(quote-display 2, quote-read 2, quote-refresh 1), flaky 없음. 확인 대상(F5 :341, F10 :1471, F4 :615)과 EC-3 계정 변경 후보 6개 모두 통과 → §4.5 추가 보고 없음. `test:fork` 25/25 통과(PATH에 `~/.foundry/bin` 필요). `test:e2e` 미실행: `next build`가 `__tests__`도 타입 검사해 §4.5 3줄로 E2E 앱 빌드 실패 → T-16 뒤 T-17에서 실행
 - 테스트 파일·runner: 기존 파일, Vitest·Playwright
 - mock 허용 경계: 기존 그대로
 - 데이터 격리: 기존 그대로
@@ -273,7 +273,7 @@
 ### T-16 — §4.5 동결 테스트 회귀 갱신
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 스펙 §4.5가 허용한 판정 보조만 고친다
 - 선행: T-15
 - 연결 항목: DoD-10, DoD-28
@@ -282,7 +282,7 @@
 - 완료 조건: 승인 범위만 바뀌고 해당 기능 digest 전후 동일, 티어 판정 의도 유지 — 검증: 해당 파일 실행, 동결 확인 명령
 - 실행 명령: 해당 파일 경로를 붙인 `bun run test`, `bun run test:e2e e2e/quote.spec.ts`
 - 수정 금지: 제품 코드, 승인 밖 기존 테스트, 테스트 지원 파일
-- 구현 기록: 없음
+- 구현 기록: seongho:test-dev(T-12 작성자), §4.5 판정 보조만: `quote-display`·`quote-read`·`quote-refresh`의 `quote-fee-tier` → `quote-route`(타입·selector), `e2e/support/quote.ts` `quoteFeeTierRow` selector 교체(함수 이름 유지로 `e2e/quote.spec.ts` 무변경), `batch-send:303`·`native-eth-swap:398`·`quote-display:308`에 `source` 좁히기 한 줄. given/when/then·제목 불변. 수정 0/3. 오케스트레이터: typecheck 0건, 대상 5파일 48/48 통과
 - 테스트 파일·runner: 위 파일, Vitest jsdom·Playwright chromium
 - mock 허용 경계: 기존 그대로
 - 데이터 격리: 기존 그대로
@@ -291,7 +291,7 @@
 ### T-17 — E2E
 
 - 사이드: E2E
-- 상태: 대기
+- 상태: 완료
 - 목적: 고정 0x 응답과 포크 가짜 실행기로 V3 no-route 페어를 0x로 승인·스왑하고 배치 경로를 검증한다
 - 선행: T-1, T-2, T-6, T-8, T-16
 - 연결 항목: DoD-3, DoD-18, DoD-19, DoD-20, DoD-21
@@ -300,7 +300,7 @@
 - 완료 조건: 연결 항목 판정. DoD-18은 러너 직접 읽기 allowance(account, allowanceTarget) = maxUint256, DoD-19는 walletRequests 전송 to·data·value가 고정 응답과 같음, DoD-20은 러너 직접 읽기 잔액 대소, DoD-21은 wallet_sendCalls 1건과 calls 구성. 기존 E2E 불변, check:build 통과 — 검증: E2E, 단독 `bun run check:build`
 - 실행 명령: `bun run test:e2e e2e/zerox-quote.spec.ts`, `bun run test:e2e`, 그 뒤 단독 `bun run check:build`
 - 수정 금지: 제품 코드(config/e2e-mock.ts 포함), 기존 e2e spec, e2e/support/app.ts, e2e/support/network.ts, e2e/support/batch-calls.ts
-- 구현 기록: 없음
+- 구현 기록: seongho:e2e-dev(골격 작성자, 살 모드), `e2e/zerox-quote.spec.ts` 본문, `e2e/support/zerox.ts`(가짜 실행기 리터럴·Solidity 소스 주석·스텁 제어), `e2e/support/zerox-stub-server.ts`(node:http), `playwright.config.ts`(zerox-stub webServer, app env ZEROX_API_KEY). 1차 실행 2건 실패: 원인은 T-2 Origin 검사(스펙 결함, 위 T-2 기록) — 테스트 결함 아님. DoD-25 개정·T-2 수정 뒤 오케스트레이터 재실행 2/2 통과(31초). 기존 E2E 전체는 미실행
 - 테스트 파일·runner: `e2e/zerox-quote.spec.ts`, Playwright chromium
 - mock 허용 경계: mock 커넥터 + E2E 빌드 전용 0x 상류 스텁(서버 쪽, page.route 금지) + 러너→anvil 준비(AllowanceHolder 주소 가짜 실행기, 조달, 잔액, Simple7702 위임 표식, snapshot/revert). 실제 0x·실제 AllowanceHolder·Base·Arbitrum은 증명하지 못한다
 - 데이터 격리: snapshot/revert(원복은 T-1 (b) 확인), workers 1, 테스트별 컨텍스트
@@ -309,16 +309,16 @@
 ### T-18 — 전체 검사
 
 - 사이드: 테스트
-- 상태: 대기
+- 상태: 완료
 - 목적: 전체 명령, 카나리아, 동결, 코드 대조를 확인한다
 - 선행: T-1, T-2, T-3, T-4, T-5, T-6, T-7, T-8, T-9, T-10, T-11, T-12, T-13, T-14, T-15, T-16, T-17
 - 연결 항목: DoD-24, DoD-28
 - 수정 대상: 없음. 결과는 구현 기록에 남긴다
 - 따라야 할 패턴: 순차 실행, check:build는 test:e2e 뒤 단독 — 근거: `docs/plans/batch-calls.md` T-14
-- 완료 조건: 명령 모두 통과, bun run test 3회 같은 결과, digest 일치(T-16 갱신분은 기록값). 코드 대조: 0x용 NEXT_PUBLIC 변수 없음, 키 읽기는 config/zerox-proxy.ts뿐, swap-transaction·batch-calls·config/rpc.ts·package.json·bun.lock 무변경, 새 testid는 §4.4뿐, 0x 전송에 gas 없음, .env.example에 키 — 검증: 명령 실행
-- 실행 명령: `bun run format:check`, `bun run lint`, `bun run typecheck`, `bun run test`(3회), `bun run build`, `bun run test:fork`, `bun run test:e2e`, 그 뒤 단독 `bun run check:build`
+- 완료 조건: 명령 모두 통과, bun run test 1회 통과(사용자 결정 2026-12-01), digest 일치(T-16 갱신분은 기록값). 코드 대조: 0x용 NEXT_PUBLIC 변수 없음, 키 읽기는 config/zerox-proxy.ts뿐, swap-transaction·batch-calls·config/rpc.ts·package.json·bun.lock 무변경, 새 testid는 §4.4뿐, 0x 전송에 gas 없음, .env.example에 키 — 검증: 명령 실행
+- 실행 명령: `bun run format:check`, `bun run lint`, `bun run typecheck`, `bun run test`(1회, 사용자 결정 2026-12-01: 기존 테스트는 T-15에서 3회 동일 결과 확인), `bun run build`, `bun run test:fork`, `bun run test:e2e`, 그 뒤 단독 `bun run check:build`
 - 수정 금지: 저장소 파일
-- 구현 기록: 없음
+- 구현 기록: seongho:test-runner, 수정 없음, 기준 HEAD 9011ba3 + 작업 트리. PASS: format·lint·typecheck 통과, `bun run test` 558/558(197초), build 통과, `test:fork` 25/25(19초), `test:e2e` 41/41(13 spec, 198초), `check:build` 통과(DoD-24 카나리아 0건), 골자 동결 2c88df8171628ec8 일치, 코드 대조 6항목 충족. 참고: 기존 `e2e/swap-form.spec.ts:286` [DoD-30]이 업체·공개 RPC 시간 초과 로그 뒤 45초 걸려 통과(외부 RPC 지연)
 - 테스트 파일·runner: 전체, Vitest·Playwright
 - mock 허용 경계: 각 파일 경계 그대로
 - 데이터 격리: 각 파일 격리 그대로
@@ -406,7 +406,7 @@
 
 - 상태: 동결 (사람 승인 2026-11-30). 마지막 reviewer(5회차) 판정은 NEEDS-DECISION이었고, 사람 결정 2건을 스펙에 반영하고 나머지 finding을 골격에 고친 뒤 재검토 없이 동결했다(사용자 결정)
 - 기준 스펙: docs/specs/zerox-quote.md (커밋 95aee99, 항목 58개)
-- 골자 digest: 38033f85070ad008 (`check-skeleton.py --exempt DoD-24,DoD-28`, case 연결 56개, 제외 2개, case 75개)
+- 골자 digest: 2c88df8171628ec8 (2026-12-01 update 3: 사용자 결정으로 스펙 DoD-25 개정, `__tests__/api/zerox-proxy.test.ts` DoD-25 case 2개의 `@given` 표본 변경, case 77개, reviewer 재검토 없음). 이전 update 2: c45b090e09728680 (2026-12-01 update 2: 사용자 결정으로 스펙 EC-3에서 체인을 빼고 F3 EC-13을 따르게 함, EC-3 case를 둘로 나눔, case 77개, reviewer 재검토 없음). 이전 update 1: 624acda4127a8ce7 (2026-12-01 update: 사용자 결정으로 스펙 EC-28 추가, `__tests__/swap/zerox-quote-read.test.tsx`에 EC-28 case 1개 추가, 기존 case 골자 불변, reviewer 재검토 없음. 이전 38033f85070ad008, case 75개 → 76개)
 - 골격 파일:
   - `__tests__/lib/zerox-quote.test.ts` (T-10)
   - `__tests__/lib/swap-route.test.ts` (T-10)
@@ -428,3 +428,4 @@
   - Base·Arbitrum 체인 실행(E2E는 Ethereum 포크만)
   - 실제 브라우저 탭 스로틀링·타이밍
 - 마지막 reviewer의 관찰(요구 아님): DoD-23 실패 표본은 일부 상태만 쓴다. E2E의 maxUint256 allowance는 스왑 전에 읽어야 한다(USDC처럼 max도 차감하는 토큰). EC-7 통합 case의 `wallet_sendCalls` 0건은 배치 지갑 표본이 없어 항상 참이다
+- 독립 검증(2026-12-01): 실행은 T-18(seongho:test-runner, 같은 코드 기준)을 7단계 실행 근거로 사용(사용자 결정). 스펙 대조는 새 general-purpose 에이전트가 `seongho:verify`로 수행, 58개 항목 충족(DoD-24는 check:build로 판정), 문서 수준 스펙 결함 2건(§4.5 줄 참조, DoD-28 문구) 정정. 사용자 화면 검토 후 경로 요약·fill 줄 구분자를 괄호로 변경(T-8 수정 2/3), 경로 표시 테스트 재통과. 실제 0x `/price`·`/quote` 응답이 앱 파서에서 ok임을 개발 서버로 확인(Settler 체결·Base·Arbitrum은 미검증)

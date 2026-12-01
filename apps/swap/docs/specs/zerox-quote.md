@@ -1,6 +1,6 @@
 # 스펙: zerox-quote (0x Swap API 연동)
 
-- 상태: 구현중
+- 상태: 완료
 - 최종 갱신: 2026-12-01
 
 ## 1. 목표
@@ -62,10 +62,10 @@
 ### 3.5 API 키와 프록시
 
 - DoD-24: 0x API 키는 서버 전용 환경 변수 `ZEROX_API_KEY`에만 두고 클라이언트 번들에 없다 — 검증: `bun run check:build` (카나리아 추가) [사용자 결정]
-- DoD-25: 0x 프록시는 RPC 프록시와 같은 Origin 검사를 한다 — 검증: 라우트 단위 테스트 [사용자 결정]
+- DoD-25: 0x 프록시는 `Origin` 헤더가 있으면 RPC 프록시와 같은 Origin 검사를 하고, `Origin`이 없으면 `Sec-Fetch-Site: same-origin`일 때만 허용한다. 둘 다 없거나 `Sec-Fetch-Site`가 다른 값이면 403이다(브라우저는 같은 출처 GET에 `Origin`을 붙이지 않는다) — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-26: 0x 프록시는 §4.1의 허용 쿼리만 상류로 전달한다 — 검증: 라우트 단위 테스트 [사용자 결정]
 - DoD-27: 0x 프록시는 상류 요청에 `0x-api-key`와 `0x-version: v2` 헤더를 붙인다 — 검증: 라우트 단위 테스트 [사용자 결정]
-- DoD-28: `ZEROX_API_KEY`가 없는 환경에서 기존 V3 동작이 그대로이고 기존 단위·통합·E2E 테스트가 §4.5 개정 밖에서는 수정 없이 통과한다 — 검증: `bun run test`, `bun run test:e2e` [사용자 결정]
+- DoD-28: `ZEROX_API_KEY`가 없는 환경에서 기존 V3 동작이 그대로이고 기존 단위·통합·E2E 테스트가 §4.5 개정 밖에서는 수정 없이 통과한다. 단위·통합은 0x 프록시 기본 응답 503(키 없음)으로, E2E는 0x 상류 스텁 기본 응답(유동성 없음) 아래에서 확인한다(두 경우 모두 0x를 쓸 수 없어 결과가 같다) — 검증: `bun run test`, `bun run test:e2e` [사용자 결정]
 - DoD-31: 0x 프록시는 상류 요청 쿼리에 경로의 `[chainId]`를 `chainId`로 붙인다 — 검증: 라우트 단위 테스트 (Ethereum·Base·Arbitrum 표본) [사용자 결정]
 
 ## 4. 인터페이스 계약
@@ -100,6 +100,7 @@
   - `data-via`: 선택 경로가 0x일 때 경유 토큰 주소. 소문자, 쉼표 구분. 경유 토큰이 없으면 빈 문자열 [제안 후 승인]
   - `data-advantage-raw`: 선택 경로 수령량 − 다른 경로 수령량(raw 정수 문자열, 음수 가능). 다른 경로 견적이 없으면 속성이 없다 [제안 후 승인]
   - `data-zerox`: `ok` | `no-liquidity` | `unavailable` | `no-key` [제안 후 승인]
+  - 지갑 복원 중에는 `data-zerox`가 없다(EC-28) [사용자 결정]
 - `quote-route-details`: 펼친 경로 상세 [제안 후 승인]
 - `quote-route-fill`: 0x fill 한 항목. `data-from`·`data-to`(소문자 주소), `data-source`(0x 소스 이름 그대로), `data-proportion-bps` [제안 후 승인]
 - `quote-price-impact[data-severity]`에 `unknown`을 더한다 [제안 후 승인]
@@ -110,7 +111,7 @@
 - F3 동결 테스트의 `quote-fee-tier[data-fee]` 판정은 `quote-route[data-fee]` 판정으로 바꾸는 판정 보조 수정만 허용한다. 테스트 의도와 it 이름은 바꾸지 않는다 [사용자 결정]
 - F4 DoD-24(`getAmountOutMinimum(quote.amountOut, slippageBps)`)는 선택 경로가 V3일 때만 적용한다. 0x 경로는 DoD-9를 따른다 [사용자 결정]
 - F4 DoD-23(슬리피지 변경 시 새 견적 RPC 요청 없음)은 그대로 유지한다 [사용자 결정]
-- `SwapQuote`를 `source` 판별 union으로 바꿔 타입 검사가 깨지는 동결 테스트 3줄(`__tests__/swap/batch-send.test.tsx:307`, `__tests__/swap/native-eth-swap.test.tsx:456`, `__tests__/swap/quote-display.test.tsx:314`)은 `source`로 타입을 좁히는 판정 보조 수정만 허용한다 [사용자 결정]
+- `SwapQuote`를 `source` 판별 union으로 바꿔 타입 검사가 깨지는 동결 테스트 3곳(`__tests__/swap/batch-send.test.tsx`의 307행 `fee` 사용, `__tests__/swap/native-eth-swap.test.tsx`의 398행 `atClick.quote.quote.fee` 대입, `__tests__/swap/quote-display.test.tsx`의 309·314행 견적 필드 사용 — 줄 번호는 main 기준)은 `source`로 타입을 좁히는 판정 보조 수정만 허용한다 [사용자 결정]
 - 이 기능 때문에 그 밖의 동결 테스트가 깨지면 고치기 전에 보고하고, 이 절에 추가하는 사용자 승인을 받은 뒤 고친다 [사용자 결정]
 
 ## 5. 엣지 케이스와 실패 시나리오
@@ -119,8 +120,9 @@
 
 - EC-1: V3와 0x 견적이 모두 끝날 때까지 견적 상태는 `loading`이다 — 검증: 통합 테스트 (fetch stub 지연) [사용자 결정]
 - EC-2: 0x 프록시의 상류 요청이 5초를 넘기면 시간 초과 응답(504)을 돌려주고, 앱은 이를 0x 사용 불가로 본다 — 검증: 라우트 단위 테스트, 통합 테스트 [사용자 결정]
-- EC-3: 체인, 토큰, 금액, 연결 계정 중 하나가 바뀌면 즉시 `loading`이 되고, 바뀌기 전 입력의 0x 응답은 표시와 상태에 반영하지 않는다 — 검증: 통합 테스트 (fetch stub 지연) [제안 후 승인]
+- EC-3: 토큰, 금액, 연결 계정 중 하나가 바뀌면 즉시 `loading`이 되고, 바뀌기 전 입력의 0x 응답은 표시와 상태에 반영하지 않는다. 체인 변경은 기존 F3 EC-13(입력 초기화, 견적 `idle`)을 따르고, 바뀌기 전 체인의 0x 응답도 반영하지 않는다 — 검증: 통합 테스트 (fetch stub 지연) [사용자 결정]
 - EC-4: 서명 대기·pending 중 도착한 갱신 견적은 진행 중인 전송의 경로와 `transaction`을 바꾸지 않는다 — 검증: 통합 테스트 [제안 후 승인]
+- EC-28: 지갑 복원 중에는 0x를 기다리지 않고 V3 결과만으로 견적 상태를 정하며, `quote-route`에 `data-zerox`가 없다. 복원이 끝나면 DoD-30대로 0x를 요청해 다시 고른다 — 검증: 통합 테스트 [사용자 결정]
 - EC-17: 슬리피지만 바뀌면 0x는 다시 요청하고 V3는 견적 RPC를 다시 보내지 않는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 - EC-23: 슬리피지가 바뀔 때 선택 경로가 0x이면 견적 상태는 즉시 `loading`이고 이전 `minBuyAmount`를 쓰지 않는다 — 검증: 통합 테스트 [사용자 결정]
 - EC-24: 슬리피지가 바뀔 때 선택 경로가 V3이면 견적 상태는 `success`를 유지하고 최소 수령량을 F4 규칙대로 바로 다시 계산한다. 새 0x 응답이 오면 DoD-2로 다시 고른다 — 검증: 통합 테스트 [사용자 결정]

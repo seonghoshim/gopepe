@@ -16,6 +16,7 @@ import {
 import { getCardBalanceQueryKey } from "@/hooks/use-token-balance";
 import type { NetworkFeeKind, NetworkFeeTxRequest } from "@/lib/network-fee";
 import { type NetworkFeeEstimate, estimateNetworkFee, readGasPrice } from "@/lib/read-network-fee";
+import type { SwapQuote } from "@/lib/swap-quote";
 import { readTokenBalance } from "@/lib/token-balances";
 
 // F10 쿼리 키 상수. 키에는 bigint를 넣지 않는다(금액은 10진 문자열).
@@ -27,6 +28,8 @@ export type NetworkFeeEstimateInput = {
   chainId: SupportedChainId;
   account: Address;
   kind: NetworkFeeKind;
+  // 견적 경로(zerox-quote). 견적이 `success`가 아니면(wrap·unwrap 등) `null`이다.
+  source: NonNullable<SwapQuote["source"]> | null;
   tokenIn: Address;
   tokenOut: Address;
   // swap의 견적 fee tier. 그 밖의 kind는 `null`이다.
@@ -37,7 +40,7 @@ export type NetworkFeeEstimateInput = {
 };
 
 /**
- * 추정 쿼리 키(키 상수, 체인, 계정, kind, 보내는·받는 토큰, fee tier, `amountInRaw`, approve 금액).
+ * 추정 쿼리 키(키 상수, 체인, 계정, kind, 경로 source, 보내는·받는 토큰, fee tier, `amountInRaw`, approve 금액).
  * 추정하지 않으면(`null`) 키 상수 뒤가 모두 `null`이다.
  */
 export function getNetworkFeeEstimateQueryKey(input: NetworkFeeEstimateInput | null) {
@@ -46,6 +49,7 @@ export function getNetworkFeeEstimateQueryKey(input: NetworkFeeEstimateInput | n
     input?.chainId ?? null,
     input?.account ?? null,
     input?.kind ?? null,
+    input?.source ?? null,
     input?.tokenIn ?? null,
     input?.tokenOut ?? null,
     input?.feeTier ?? null,

@@ -15,7 +15,7 @@ import {
 import { type Address, type Hash, type ReplacementReason, erc20Abi } from "viem";
 import { waitForTransactionReceipt } from "viem/actions";
 import { useConfig } from "wagmi";
-import { sendCalls, waitForCallsStatus, writeContract } from "wagmi/actions";
+import { sendCalls, sendTransaction, waitForCallsStatus, writeContract } from "wagmi/actions";
 
 import type { SupportedChainId } from "@/config/chains";
 
@@ -41,6 +41,7 @@ import {
   getSwapDeadline,
 } from "@/lib/swap-transaction";
 import { readTokenBalance } from "@/lib/token-balances";
+import { buildZeroExApproveRequest, buildZeroExBatchCalls } from "@/lib/zerox-transaction";
 import {
   type BatchStatusOutcome,
   type ReceiptOutcome,
@@ -406,12 +407,28 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
     const currentAllowance = snapshot.allowance.allowance;
     if (!txAccount || !token || amount === null || currentAllowance === null) return;
 
-    const request = buildApproveRequest({
-      chainId: txChainId,
-      token: token.address,
-      allowance: currentAllowance,
-      amountInRaw: amount,
-    });
+    // 클릭 시점 견적이 0x 경로이면 spender는 응답 `allowanceTarget`이다(zerox-quote DoD-18).
+    // 금액 규칙(0 초기화 포함)은 V3와 같은 `getApproveAmount`다.
+    const quoteAtClick = snapshot.quote;
+    let request;
+    if (quoteAtClick.status === "success" && quoteAtClick.quote.source === "0x") {
+      const { allowanceTarget } = quoteAtClick.quote;
+      if (allowanceTarget === null) return;
+      request = buildZeroExApproveRequest({
+        chainId: txChainId,
+        token: token.address,
+        allowanceTarget,
+        allowance: currentAllowance,
+        amountInRaw: amount,
+      });
+    } else {
+      request = buildApproveRequest({
+        chainId: txChainId,
+        token: token.address,
+        allowance: currentAllowance,
+        amountInRaw: amount,
+      });
+    }
 
     await execute(
       "approve",
@@ -451,6 +468,28 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       quoteState.status !== "success" ||
       minimum === null
     ) {
+      return;
+    }
+
+    // 0x 경로: 클릭 시점 견적의 `transaction` to·data·value를 그대로 보낸다. gas·gasPrice는 싣지 않는다(zerox-quote DoD-19).
+    // 진행 중 도착한 갱신 견적은 이 값을 바꾸지 않는다(EC-4).
+    if (quoteState.quote.source === "0x") {
+      const { transaction } = quoteState.quote;
+      if (transaction === undefined) return;
+      await execute(
+        "swap",
+        txChainId,
+        txAccount,
+        () =>
+          sendTransaction(config, {
+            to: transaction.to,
+            data: transaction.data,
+            value: transaction.value,
+            chainId: txChainId,
+            account: txAccount,
+          }),
+        null,
+      );
       return;
     }
 
@@ -685,6 +724,31 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       minimum === null ||
       currentAllowance === null
     ) {
+      return;
+    }
+
+    // 0x 경로: [approve(allowanceTarget)…, 0x transaction]을 한 번에 보낸다(zerox-quote DoD-21). 값은 클릭 시점 견적이다.
+    if (quoteState.quote.source === "0x") {
+      const { allowanceTarget, transaction } = quoteState.quote;
+      if (allowanceTarget === null || transaction === undefined) return;
+      await executeBatch(txChainId, txAccount, async () => {
+        const calls = buildZeroExBatchCalls({
+          chainId: txChainId,
+          token: inToken.address,
+          allowanceTarget,
+          allowance: currentAllowance,
+          amountInRaw: amount,
+          transaction,
+        });
+        const { id } = await sendCalls(config, {
+          account: txAccount,
+          chainId: txChainId,
+          calls,
+          // 원자 실행을 요구한다(`atomicRequired: true`). 비원자 fallback은 쓰지 않는다.
+          forceAtomic: true,
+        });
+        return id;
+      });
       return;
     }
 

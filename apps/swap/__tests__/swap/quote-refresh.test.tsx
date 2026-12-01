@@ -126,7 +126,7 @@ function quoteRate(): HTMLElement | null {
   return screen.queryByTestId("quote-rate");
 }
 
-function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-fee-tier") {
+function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-route") {
   const details = quoteDetails();
   if (!details) throw new Error("quote-details가 없다");
   return within(details).getByTestId(testId);
@@ -313,7 +313,7 @@ describe("견적 갱신 — 사용자가 지금 입력에 맞는 최신 견적�
           expect(rate, sample).not.toBeNull();
           expect(skeletonCount(rate!), sample).toBeGreaterThan(0);
           expect(skeletonCount(detailsRow("quote-price-impact")), sample).toBeGreaterThan(0);
-          expect(skeletonCount(detailsRow("quote-fee-tier")), sample).toBeGreaterThan(0);
+          expect(skeletonCount(detailsRow("quote-route")), sample).toBeGreaterThan(0);
         }
       },
       MULTI_SAMPLE_TIMEOUT_MS,

@@ -3,6 +3,8 @@
  *
  * 1. DoD-19: 업체 RPC 변수 3개에 가짜 URL·키(카나리아)를 넣고 플래그 없이 빌드한 뒤,
  *    클라이언트 산출물(`.next/static`)에 카나리아가 없는지 검사한다.
+ * 1-1. zerox-quote DoD-24: 0x API 키(`ZEROX_API_KEY`)에 가짜 키(카나리아)를 넣고 같은 빌드의
+ *    클라이언트 산출물(`.next/static`)에 카나리아가 없는지 검사한다.
  * 2. DoD-20: 같은 플래그 없는 빌드(`.next/static`, `.next/server`)에 mock 표식이 없고,
  *    `NEXT_PUBLIC_E2E_MOCK=1` 빌드(`.next-e2e`)에는 모든 표식이 있는지(양성 대조) 검사한다.
  *
@@ -35,6 +37,9 @@ const CANARIES = [
   },
 ].map((canary) => ({ ...canary, url: `https://${canary.host}/v2/${canary.key}` }));
 
+/** 0x API 키 서버 전용 변수와 가짜 값. URL이 아니라 키만 있으므로 키 값만 검색한다. */
+const KEY_CANARIES = [{ name: "ZEROX_API_KEY", key: "GpCanaryKeyZeroX4c8e1a6d3f" }];
+
 /**
  * mock 코드 표식. 플래그 없는 빌드에는 하나도 없어야 하고, E2E 빌드에는 모두 있어야 한다.
  * - `Mock Connector`: wagmi `mock` 커넥터의 고유 이름(`@wagmi/core` connectors/mock)
@@ -45,7 +50,10 @@ const MOCK_MARKERS = ["Mock Connector", "__GOPEPE_E2E__"];
 const failures: string[] = [];
 
 function canaryEnv(): Record<string, string> {
-  return Object.fromEntries(CANARIES.map(({ name, url }) => [name, url]));
+  return Object.fromEntries([
+    ...CANARIES.map(({ name, url }) => [name, url]),
+    ...KEY_CANARIES.map(({ name, key }) => [name, key]),
+  ]);
 }
 
 function build(label: string, extraEnv: Record<string, string>, distDir: string): boolean {
@@ -104,6 +112,22 @@ function checkNoCanaryInClientBundle(): void {
   );
 }
 
+function checkNoKeyCanaryInClientBundle(): void {
+  const dirs = [`${PROD_DIST_DIR}/static`];
+  const needles = KEY_CANARIES.map(({ key }) => key);
+  const files = new Set([...findMatches(dirs, needles).values()].flat());
+
+  if (files.size === 0) {
+    console.log(`[check:build] DoD-24 통과: ${dirs.join(", ")}에 0x API 키(카나리아)가 없음`);
+    return;
+  }
+  // 카나리아 값이라도 값은 출력하지 않고 파일명만 남긴다.
+  failures.push(
+    `DoD-24 실패: 클라이언트 산출물에 0x API 키(카나리아)가 있음\n` +
+      [...files].map((file) => `  - ${file}`).join("\n"),
+  );
+}
+
 function checkNoMockInProdBuild(): void {
   const dirs = [`${PROD_DIST_DIR}/static`, `${PROD_DIST_DIR}/server`];
   const found = [...findMatches(dirs, MOCK_MARKERS)].filter(([, files]) => files.length > 0);
@@ -139,6 +163,7 @@ function checkMockInE2eBuild(): void {
 
 if (build("플래그 없는 프로덕션", {}, PROD_DIST_DIR)) {
   checkNoCanaryInClientBundle();
+  checkNoKeyCanaryInClientBundle();
   checkNoMockInProdBuild();
 }
 

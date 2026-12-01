@@ -3,6 +3,7 @@ import type { Address, Hex } from "viem";
 import type { SupportedChainId } from "@/config/chains";
 import type { Token } from "@/config/tokens";
 import type { PrimaryButtonState } from "@/lib/primary-button-state";
+import type { ZeroExTransaction } from "@/lib/swap-quote";
 
 import { NETWORK_FEE_WARNING_BPS } from "@/config/network-fee";
 import { isWethToken } from "@/lib/swap-quote";
@@ -19,6 +20,11 @@ import {
   encodeWethCalldata,
 } from "@/lib/swap-transaction";
 import { formatTokenAmount, isNativeToken } from "@/lib/token-amount";
+import {
+  type ZeroExApproveParams,
+  buildZeroExApproveRequest,
+  buildZeroExSwapRequest,
+} from "@/lib/zerox-transaction";
 
 // 수수료 표기·경고·ETH 부족 판정은 로캘 API 없이 bigint와 문자열 연산으로만 한다.
 // 예외: `ratioPercent`는 계약(F10 §4.1)이 `number`라 버림한 bigint를 안전 정수 범위 안에서만 바꾼다.
@@ -117,6 +123,31 @@ export function buildNetworkFeeTxRequest(params: NetworkFeeTxRequestParams): Net
     case "unwrap": {
       const request = buildUnwrapRequest(params);
       return { to: request.to, data: encodeWethCalldata(request), value: undefined };
+    }
+  }
+}
+
+// 0x 경로 추정 요청(zerox-quote DoD-18·22). approve는 `allowanceTarget` 대상, swap은 응답 `transaction` 그대로다.
+export type ZeroExNetworkFeeTxRequestParams =
+  | ({ kind: "approve" } & ZeroExApproveParams)
+  | { kind: "swap"; transaction: ZeroExTransaction };
+
+/**
+ * 0x 경로의 `eth_estimateGas` 요청 `{ to, data, value }`. 주 버튼이 보낼 트랜잭션과 같은 함수로 조립한다.
+ * - approve: `buildZeroExApproveRequest` + `encodeApproveCalldata`(USDT 초기화 단계는 `approve(0)`).
+ * - swap: 0x `transaction`의 to·data·value. 0x 응답의 `gas`는 쓰지 않는다(DoD-22).
+ */
+export function buildZeroExNetworkFeeTxRequest(
+  params: ZeroExNetworkFeeTxRequestParams,
+): NetworkFeeTxRequest {
+  switch (params.kind) {
+    case "approve": {
+      const request = buildZeroExApproveRequest(params);
+      return { to: request.to, data: encodeApproveCalldata(request), value: undefined };
+    }
+    case "swap": {
+      const request = buildZeroExSwapRequest(params.transaction);
+      return { to: request.to, data: request.data, value: request.value };
     }
   }
 }

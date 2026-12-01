@@ -25,6 +25,7 @@ import { NATIVE_ETH_ADDRESS } from "@/config/tokens";
 import { rpcProxyPath } from "@/config/wagmi";
 
 import { type RpcFetchStub, type StubCall, installRpcFetchStub } from "./rpc-fetch-stub";
+import { type ZeroxStub, installZeroxStub } from "./zerox-stub";
 
 // 잔액 통합 테스트(T-6)의 RPC 경계.
 // 앱의 RPC 프록시 경로(`/api/rpc/<체인>`)로 가는 전역 fetch만 스텁으로 바꾸고, JSON-RPC 항목 단위로 응답·집계한다.
@@ -192,6 +193,11 @@ export type BalanceRpcStub = {
   holdEstimateGas(matcher?: RequestMatcher): HoldGate;
   holdGasPrice(matcher?: RequestMatcher): HoldGate;
   holdL1Fee(matcher?: RequestMatcher): HoldGate;
+
+  // --- T-9(zerox-quote) 추가: 0x 프록시(`/api/0x/<체인>/price|quote?...`) 응답 ---
+  // 기본 응답은 503(키 없음)이다. 응답 규칙·붙잡기·지연·요청 기록은 `zerox-stub.ts`를 본다.
+  // JSON-RPC 요청 기록(`requests`)에는 들어가지 않는다.
+  zerox: ZeroxStub;
 };
 
 // 2^61 - 1 (소수). 토큰 주소마다 서로 다른 값이 나오도록 나머지를 쓴다.
@@ -2077,8 +2083,12 @@ export function installBalanceRpcStub(): BalanceRpcStub {
     fetchStub.route(rpcProxyPath(chainId), (call) => handle(chainId, call));
   }
 
+  // T-9(zerox-quote) 추가: 0x 프록시 접두어 라우트. 기본 응답 503(키 없음, DoD-28)
+  const zerox = installZeroxStub(fetchStub);
+
   return {
     fetchStub,
+    zerox,
     setBalances(fn) {
       balanceFn = fn;
     },

@@ -1,5 +1,6 @@
 import {
   type Address,
+  type Hex,
   encodeAbiParameters,
   getContractAddress,
   keccak256,
@@ -23,12 +24,61 @@ import { isNativeToken } from "@/lib/token-amount";
 // 견적 상태(F3 스펙 §4.1, F7 스펙 §4.2). `wrap`은 ETH ↔ WETH의 1:1 전환이다.
 export type SwapQuoteStatus = "idle" | "loading" | "no-route" | "error" | "success" | "wrap";
 
-export type SwapQuote = {
+// V3 직접 경로 견적(F3). `source`는 없거나 `"v3"`다(zerox-quote 스펙 §4.3).
+export type V3SwapQuote = {
+  source?: "v3";
   amountOut: bigint;
   fee: FeeTier;
   // bps 단위. 정수로 제한하지 않고, 반올림 오차로 음수일 수 있다.
   priceImpactBps: number;
 };
+
+// 0x `route.fills` 한 항목. `proportionBps`는 0x 응답의 문자열 그대로다.
+export type ZeroExFill = {
+  from: Address;
+  to: Address;
+  source: string;
+  proportionBps: string;
+};
+
+// 0x `route.tokens` 한 항목. 보내는 토큰·받는 토큰을 포함한다.
+export type ZeroExRouteToken = {
+  address: Address;
+  symbol: string;
+};
+
+// 0x `/quote` 응답의 `transaction` 중 그대로 보내는 값(DoD-19).
+export type ZeroExTransaction = {
+  to: Address;
+  data: Hex;
+  value: bigint;
+};
+
+// 0x 경로 견적(zerox-quote 스펙 §4.3).
+export type ZeroExSwapQuote = {
+  source: "0x";
+  // 0x `buyAmount`.
+  amountOut: bigint;
+  minBuyAmount: bigint;
+  fills: readonly ZeroExFill[];
+  tokens: readonly ZeroExRouteToken[];
+  // 승인 대상. 보내는 토큰이 ETH이면 `null`이다.
+  allowanceTarget: Address | null;
+  // `/quote` 응답일 때만 있다.
+  transaction?: ZeroExTransaction;
+  // bps 단위. 단가가 없거나 보내는 USD가 0이면 `null`(알 수 없음, EC-16·27)이다.
+  priceImpactBps: number | null;
+  fee?: undefined;
+};
+
+export type SwapQuote = V3SwapQuote | ZeroExSwapQuote;
+
+/**
+ * 0x 경로 견적이면 참이다.
+ */
+export function isZeroExSwapQuote(quote: SwapQuote): quote is ZeroExSwapQuote {
+  return quote.source === "0x";
+}
 
 // `quote`는 `status`가 `success`일 때만 `null`이 아니다.
 // `wrap`이면 `amountOut`(= `amountInRaw`)을 함께 둔다(F7 DoD-14).
@@ -312,9 +362,10 @@ export type BuildSwapQuoteParams = {
   slot0: PoolSlot0Results;
 };
 
+// V3 견적 읽기 결과. 0x 견적은 포함하지 않는다.
 export type SwapQuoteResult =
   | { status: "no-route"; quote: null }
-  | { status: "success"; quote: SwapQuote };
+  | { status: "success"; quote: V3SwapQuote };
 
 /**
  * 티어별 견적과 slot0 결과로 견적을 만든다. 후보가 없으면 `no-route`다(EC-4).

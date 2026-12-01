@@ -13,6 +13,9 @@ export type StubHandler = (call: StubCall) => Response | Promise<Response>;
 
 export type RpcFetchStub = {
   route(url: string, handler: StubHandler): void;
+  // T-9(zerox-quote) 추가: URL 조건 라우트. 정확 URL 라우트(`route`)가 없을 때만 등록 순서대로 검사해 처음 맞는 handler로 응답한다.
+  // 쿼리가 붙는 요청(0x 프록시 등)이나 접두어 라우팅에 쓴다. `reset()`이 함께 비운다.
+  routeMatch(match: (url: string) => boolean, handler: StubHandler): void;
   calls(): StubCall[];
   callsTo(url: string): StubCall[];
   // 해당 URL로 다음 호출이 들어오면 resolve한다. 이미 들어온 호출은 기다리지 않는다.
@@ -42,6 +45,8 @@ async function readBody(input: string | URL | Request, init: RequestInit | undef
 
 export function installRpcFetchStub(): RpcFetchStub {
   const routes = new Map<string, StubHandler>();
+  // T-9(zerox-quote) 추가
+  let matchers: { match: (url: string) => boolean; handler: StubHandler }[] = [];
   let recorded: StubCall[] = [];
   let waiters: { url: string; resolve: (call: StubCall) => void }[] = [];
 
@@ -59,7 +64,8 @@ export function installRpcFetchStub(): RpcFetchStub {
         waiter.resolve(call);
       }
 
-      const handler = routes.get(call.url);
+      const handler =
+        routes.get(call.url) ?? matchers.find((entry) => entry.match(call.url))?.handler;
       if (!handler) {
         throw new TypeError("fetch failed (unrouted test URL)");
       }
@@ -72,6 +78,10 @@ export function installRpcFetchStub(): RpcFetchStub {
   return {
     route(url, handler) {
       routes.set(url, handler);
+    },
+    // T-9(zerox-quote) 추가
+    routeMatch(match, handler) {
+      matchers.push({ match, handler });
     },
     calls() {
       return [...recorded];
@@ -86,6 +96,7 @@ export function installRpcFetchStub(): RpcFetchStub {
     },
     reset() {
       routes.clear();
+      matchers = [];
       recorded = [];
       waiters = [];
       fetchStub.mockClear();
