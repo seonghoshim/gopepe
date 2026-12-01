@@ -114,7 +114,7 @@ function quoteRate(): HTMLElement | null {
   return screen.queryByTestId("quote-rate");
 }
 
-function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-fee-tier") {
+function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-route") {
   const details = quoteDetails();
   if (!details) throw new Error("quote-details가 없다");
   return within(details).getByTestId(testId);
@@ -305,6 +305,7 @@ describe("견적 표시 — 사용자가 견적 상태에 맞는 수령량·환�
         const buttonDisabled = primaryButton().disabled;
 
         expect(status).toBe("success");
+        if (quote?.source === "0x") throw new Error("V3 견적이 아니다");
         expect(quote!.amountOut).toBe(FIXED_AMOUNT_OUT);
         expect(quote!.fee).toBe(bestFee);
         expect(quote!.priceImpactBps).toBeCloseTo(impactWith(defaultSlot0SqrtPriceX96(bestFee)), 6);
@@ -319,7 +320,7 @@ describe("견적 표시 — 사용자가 견적 상태에 맞는 수령량·환�
         expect(detailsRow("quote-amount-out").getAttribute("data-amount-out-raw")).toBe(
           FIXED_AMOUNT_OUT.toString(),
         );
-        expect(detailsRow("quote-fee-tier").getAttribute("data-fee")).toBe(String(bestFee));
+        expect(detailsRow("quote-route").getAttribute("data-fee")).toBe(String(bestFee));
         expect(["normal", "warning", "error"]).toContain(
           detailsRow("quote-price-impact").getAttribute("data-severity"),
         );
@@ -434,11 +435,7 @@ describe("견적 표시 — 사용자가 견적 상태에 맞는 수령량·환�
           const rate = quoteRate();
           expect(rate, label).not.toBeNull();
           expect(skeletonCount(rate!), label).toBeGreaterThan(0);
-          for (const testId of [
-            "quote-amount-out",
-            "quote-price-impact",
-            "quote-fee-tier",
-          ] as const) {
+          for (const testId of ["quote-amount-out", "quote-price-impact", "quote-route"] as const) {
             expect(skeletonCount(detailsRow(testId)), `${label} ${testId}`).toBeGreaterThan(0);
           }
           expect(detailsRow("quote-amount-out").hasAttribute("data-amount-out-raw"), label).toBe(

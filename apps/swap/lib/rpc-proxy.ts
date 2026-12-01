@@ -92,7 +92,7 @@ function parseChainId(value: string): SupportedChainId | undefined {
 
 // Origin을 URL로 파싱해 host·port가 요청의 Host 또는 X-Forwarded-Host와 같을 때만 허용한다.
 // Host에 포트가 없으면 Origin scheme의 기본 포트로 본다. 부분 문자열·접미 일치는 쓰지 않는다.
-function isSameSiteRequest(headers: Headers): boolean {
+export function isSameSiteRequest(headers: Headers): boolean {
   const originHeader = headers.get("origin");
   if (originHeader === null) {
     return false;

@@ -1,7 +1,7 @@
 import { loadEnvConfig, resetEnv } from "@next/env";
 import { defineConfig, devices } from "@playwright/test";
 
-import { E2E_ANVIL_PORT, E2E_APP_PORT, FORK_BLOCK_NUMBER } from "./config/e2e";
+import { E2E_ANVIL_PORT, E2E_APP_PORT, E2E_ZEROX_STUB_PORT, FORK_BLOCK_NUMBER } from "./config/e2e";
 
 const FORK_URL_ENV = "ETH_MAINNET_RPC_URL";
 const baseURL = `http://localhost:${E2E_APP_PORT}`;
@@ -58,6 +58,15 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
+      name: "zerox-stub",
+      // E2E 빌드 앱의 0x 프록시 상류(`config/zerox-proxy.ts` E2E 분기). 규칙이 없으면 유동성 없음을 돌려준다(zerox-quote T-17).
+      command: "bun e2e/support/zerox-stub-server.ts",
+      port: E2E_ZEROX_STUB_PORT,
+      env: { ZEROX_STUB_PORT: String(E2E_ZEROX_STUB_PORT) },
+      reuseExistingServer: false,
+      stdout: "ignore",
+    },
+    {
       name: "app",
       // NEXT_PUBLIC_E2E_MOCK=1이면 next.config.ts가 distDir을 .next-e2e로 바꾼다.
       command: `bun run build && bun run start -p ${E2E_APP_PORT}`,
@@ -66,6 +75,8 @@ export default defineConfig({
         NEXT_PUBLIC_E2E_MOCK: "1",
         // 프록시의 Ethereum 대상을 E2E용 anvil 포크로 맞춘다.
         [FORK_URL_ENV]: `http://127.0.0.1:${E2E_ANVIL_PORT}`,
+        // 0x 프록시 키 검사를 통과시키는 가짜 키. 상류는 로컬 0x 스텁이라 실제 0x로 나가지 않는다(zerox-quote T-17).
+        ZEROX_API_KEY: "e2e-fake-key",
       },
       reuseExistingServer: false,
       timeout: 300_000,

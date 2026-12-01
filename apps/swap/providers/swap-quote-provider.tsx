@@ -2,41 +2,155 @@
 
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from "react";
 
+import type { TokenAllowanceStatus } from "@/lib/primary-button-state";
+
 import { type SwapQuoteReadInput, useSwapQuoteRead } from "@/hooks/use-swap-quote-read";
-import { type SwapQuoteState, planSwapQuote } from "@/lib/swap-quote";
+import {
+  type TokenAllowanceReadInput,
+  type TokenAllowanceReadResult,
+  useTokenAllowanceRead,
+} from "@/hooks/use-token-allowance-read";
+import { useWalletRestore } from "@/hooks/use-wallet-restore";
+import { type ZeroExQuoteReadInput, useZeroExQuoteRead } from "@/hooks/use-zerox-quote-read";
+import type { ZeroExReadResult } from "@/lib/read-zerox-quote";
+import {
+  type SwapQuoteState,
+  type ZeroExRouteToken,
+  type ZeroExSwapQuote,
+  isEthWethPair,
+  planSwapQuote,
+} from "@/lib/swap-quote";
+import {
+  type RouteAllowances,
+  type RouteSource,
+  type V3RouteOutcome,
+  type ZeroExAvailability,
+  type ZeroExRouteOutcome,
+  calculateZeroExPriceImpactBps,
+  combineRouteOutcomes,
+} from "@/lib/swap-route";
+import type { TokenUsdPriceState, UsdPrice } from "@/lib/token-usd-price";
+import { isNativeToken } from "@/lib/token-amount";
+import { getZeroExViaTokens } from "@/lib/zerox-quote";
 
+import { useSelectedChain } from "./selected-chain-provider";
+import { useSlippage } from "./slippage-provider";
 import { useSwapForm } from "./swap-form-provider";
+import { useSwapUsdPrices } from "./swap-usd-price-provider";
 
-// 입력 변경이 멈춘 뒤 견적을 요청하기까지의 대기 시간. 마지막 변경부터 센다.
+// 입력 변경이 멈춘 뒤 견적을 요청하기까지의 대기 시간. 마지막 변경부터 센다. V3와 0x가 같이 쓴다.
 export const SWAP_QUOTE_DEBOUNCE_MS = 300;
 
-// 견적할 입력이 바뀐 횟수. 시그니처는 견적할 입력(체인, 치환 전 두 토큰 주소, `amountInRaw`)이며
-// 견적하지 않는 입력(`idle`, ETH ↔ WETH의 `wrap`)이면 `null`이다.
+// 견적할 입력이 바뀐 횟수. 시그니처가 바뀔 때마다 revision이 오른다. 견적하지 않는 입력이면 시그니처가 `null`이다.
+// V3 시그니처는 체인, 치환 전 두 토큰 주소, `amountInRaw`다(계정·슬리피지가 바뀌어도 V3는 다시 읽지 않는다, EC-17).
+// 0x 시그니처는 V3 시그니처에 연결 계정과 슬리피지를 더한 것이다(EC-3, EC-17).
 type InputRevision = {
   signature: string | null;
   revision: number;
 };
 
+// 마지막으로 정한 선택 경로. 슬리피지만 바뀐 동안 V3 선택을 유지하는 데 쓴다(EC-24).
+type LastSelection = {
+  // V3 시그니처 + 연결 계정(슬리피지 제외).
+  baseSignature: string;
+  v3Revision: number;
+  source: RouteSource;
+  zeroEx: ZeroExAvailability | null;
+};
+
+// 선택 경로 표시 정보(§4.4 `quote-route`). 견적 상태가 `success`일 때만 `null`이 아니다.
+export type SwapRouteInfo = {
+  // 선택 경로(`data-source`).
+  source: RouteSource;
+  // 0x 상태(`data-zerox`). 지갑 복원 중(0x 미요청)이면 `null`이고 속성을 그리지 않는다(EC-28).
+  zeroEx: ZeroExAvailability | null;
+  // 선택 경로 수령량 − 다른 경로 수령량(`data-advantage-raw`). 다른 경로 견적이 없으면 `null`(DoD-14, EC-21, EC-25).
+  advantageRaw: bigint | null;
+  // 선택 경로가 0x일 때 `route.tokens`에서 보내는·받는 토큰을 뺀 경유 토큰(DoD-13). V3이면 빈 배열이다.
+  viaTokens: readonly ZeroExRouteToken[];
+} | null;
+
+// 두 allowance 대상의 상태(EC-14). `TokenAllowanceProvider`가 선택 경로 대상을 고른다.
+export type RouteAllowanceStates = {
+  // SwapRouter02 대상.
+  v3: { status: TokenAllowanceStatus; allowance: bigint | null };
+  // 0x `allowanceTarget` 대상. 검증된 0x 성공 결과가 있을 때만 읽는다.
+  zeroEx: { status: TokenAllowanceStatus; allowance: bigint | null };
+};
+
 const SwapQuoteContext = createContext<SwapQuoteState | null>(null);
+const SwapRouteContext = createContext<SwapRouteInfo | undefined>(undefined);
+const RouteAllowanceContext = createContext<RouteAllowanceStates | null>(null);
 
 const IDLE: SwapQuoteState = { status: "idle", quote: null };
 const LOADING: SwapQuoteState = { status: "loading", quote: null };
+const NO_ROUTE: SwapQuoteState = { status: "no-route", quote: null };
 const ERROR: SwapQuoteState = { status: "error", quote: null };
 
+const NO_VIA_TOKENS: readonly ZeroExRouteToken[] = [];
+
+// 렌더 중 시그니처가 바뀌면 revision을 올려 같은 렌더에서 새 revision을 쓴다.
+function useInputRevision(signature: string | null): number {
+  const [stored, setStored] = useState<InputRevision>({ signature: null, revision: 0 });
+  if (stored.signature !== signature) {
+    const next = { signature, revision: stored.revision + 1 };
+    setStored(next);
+    return next.revision;
+  }
+  return stored.revision;
+}
+
+function toAllowanceState(
+  input: TokenAllowanceReadInput | null,
+  read: TokenAllowanceReadResult,
+): { status: TokenAllowanceStatus; allowance: bigint | null } {
+  if (input === null) return { status: "idle", allowance: null };
+  if (read.data !== undefined) return { status: "success", allowance: read.data };
+  if (read.isError) return { status: "error", allowance: null };
+  return { status: "loading", allowance: null };
+}
+
+function toUsdPrice(state: TokenUsdPriceState): UsdPrice | null {
+  return state.status === "success" ? state.price : null;
+}
+
+function toZeroExOutcome(
+  data: ZeroExReadResult,
+  quote: ZeroExSwapQuote | null,
+): ZeroExRouteOutcome {
+  if (data.status === "ok") {
+    return quote === null ? { status: "unavailable" } : { status: "ok", quote };
+  }
+  return data;
+}
+
+function toAvailability(outcome: ZeroExRouteOutcome): ZeroExAvailability {
+  return outcome.status;
+}
+
 /**
- * `useSwapForm()`의 입력으로 견적 상태(F3 스펙 §4.1, F7 스펙 §4.2)를 정한다. 판정 순서는 다음과 같다.
- * 1. 토큰 미선택 또는 금액이 비었거나 0이면 `idle`(입력으로 즉시 정한다)
- * 2. 두 토큰이 ETH와 WETH이면 RPC와 반영 대기 없이 즉시 `wrap`이고 `amountOut`은 `amountInRaw`다(F7 DoD-14, EC-9).
- *    슬리피지를 읽지 않으므로 슬리피지가 바뀌어도 그대로다(F7 EC-10).
+ * `useSwapForm()`의 입력으로 V3와 0x 견적을 함께 읽고 선택 경로의 견적 상태(F3 §4.1, F7 §4.2, zerox-quote §4.3)를 정한다.
+ * 1. 토큰 미선택 또는 금액이 비었거나 0이면 `idle`
+ * 2. 두 토큰이 ETH와 WETH이면 견적 없이 즉시 `wrap`(F7 DoD-14). 0x도 요청하지 않는다(DoD-7)
  * 3. 견적할 입력이 바뀐 뒤 반영 대기(300ms) 중이면 `loading`
- * 4. 그 입력의 쿼리 결과가 있으면 그 결과(다시 읽기가 실패해도 마지막 성공 결과), 없고 실패했으면 `error`, 아니면 `loading`
+ * 4. V3·0x 견적이 모두 끝날 때까지 `loading`(EC-1). 체인·토큰·금액·연결 계정이 바뀌면 즉시 `loading`이다(EC-3).
+ *    지갑 복원 중에는 0x를 요청하지 않으므로(DoD-30) V3 결과만으로 정하고 0x 상태는 `null`이다(EC-28).
+ *    슬리피지만 바뀌었고 직전 선택 경로가 V3이면 새 0x 응답 전까지 V3 `success`를 유지한다(EC-24·25).
+ *    직전 선택 경로가 0x이면 `loading`이다(EC-23).
+ * 5. 연결 상태에서 ERC-20을 보내고 두 견적이 모두 성공했으면 두 대상 allowance 읽기가 끝날 때까지 `loading`(EC-18)
+ * 6. `combineRouteOutcomes`로 고른다(DoD-2·3, EC-8~12, EC-15·19·20)
+ * 7. 선택 경로가 0x이고 USD 단가 조회 중이면 `loading`(EC-22). 가격 영향은 F9 단가로 계산하고
+ *    단가가 없거나 보내는 USD가 0이면 `null`이다(DoD-16, EC-16·27)
  *
- * 견적할 입력이 바뀌면 렌더 중에 revision을 올려 같은 렌더에서 `loading`을 돌려준다.
- * revision이 쿼리 키에 있어 이전 입력의 응답은 다른 키에만 쌓이고 표시되지 않는다.
- * `amountIn` 문자열만 바뀌고 `amountInRaw`가 같으면 시그니처가 같아 다시 견적하지 않는다.
+ * V3·0x 각각 revision이 쿼리 키에 있어 이전 입력의 응답은 다른 키에만 쌓이고 표시되지 않는다.
  */
 export function SwapQuoteProvider({ children }: { children: ReactNode }) {
   const { chainId, tokenIn, tokenOut, amountInRaw } = useSwapForm();
+  const { selectedChainId } = useSelectedChain();
+  const { slippageBps } = useSlippage();
+  const wallet = useWalletRestore();
+  const account = wallet.address;
+  const usdPrices = useSwapUsdPrices();
 
   const plan = planSwapQuote({ chainId, tokenIn, tokenOut, amountInRaw });
 
@@ -62,21 +176,15 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
         readInputBase.request.amountIn.toString(),
       ].join(":")
     : null;
+  const baseSignature =
+    signature === null ? null : `${signature}:${account?.toLowerCase() ?? "none"}`;
+  const zeroExSignature = baseSignature === null ? null : `${baseSignature}:${slippageBps}`;
 
-  const [storedRevision, setStoredRevision] = useState<InputRevision>({
-    signature: null,
-    revision: 0,
-  });
-  // 반영 대기가 끝난 revision.
+  const revision = useInputRevision(signature);
+  const zeroExRevision = useInputRevision(zeroExSignature);
+
+  // 반영 대기가 끝난 V3 revision.
   const [settledRevision, setSettledRevision] = useState(0);
-
-  let inputRevision = storedRevision;
-  if (storedRevision.signature !== signature) {
-    inputRevision = { signature, revision: storedRevision.revision + 1 };
-    setStoredRevision(inputRevision);
-  }
-
-  const { revision } = inputRevision;
   const pending = settledRevision !== revision;
 
   // 마지막 변경(revision)부터 반영 대기를 센다. revision이 다시 바뀌면 이전 타이머는 취소된다.
@@ -86,33 +194,262 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [revision, settledRevision]);
 
+  // ─── V3 견적 ───
   const readInput: SwapQuoteReadInput | null = readInputBase
     ? { revision, ...readInputBase }
     : null;
   const read = useSwapQuoteRead(readInput, !pending);
 
-  let state: SwapQuoteState;
+  // ─── 0x 견적 ───
+  const zeroExInput: ZeroExQuoteReadInput | null =
+    readInputBase !== null && tokenIn !== null && tokenOut !== null
+      ? {
+          revision: zeroExRevision,
+          chainId: readInputBase.request.chainId,
+          tokenIn,
+          tokenOut,
+          amountInRaw: readInputBase.request.amountIn,
+          slippageBps,
+        }
+      : null;
+  const zeroExRead = useZeroExQuoteRead(zeroExInput, !pending);
+  const zeroExRequest = zeroExRead.request;
+
+  // 0x 견적에 F9 단가로 가격 영향을 붙인다(DoD-16, EC-16·27). 결과·단가가 같으면 같은 참조다.
+  const priceIn = toUsdPrice(usdPrices.in);
+  const priceOut = toUsdPrice(usdPrices.out);
+  const zeroExData = zeroExRead.data;
+  const zeroExAmountIn = zeroExRequest?.sellAmount ?? null;
+  const zeroExQuote = useMemo<ZeroExSwapQuote | null>(() => {
+    if (zeroExData?.status !== "ok" || zeroExAmountIn === null) return null;
+    return {
+      ...zeroExData.quote,
+      priceImpactBps: calculateZeroExPriceImpactBps({
+        amountInRaw: zeroExAmountIn,
+        amountOut: zeroExData.quote.amountOut,
+        priceIn,
+        priceOut,
+      }),
+    };
+  }, [zeroExData, zeroExAmountIn, priceIn, priceOut]);
+
+  // ─── 두 대상 allowance(EC-14) ───
+  // V3 대상은 기존 조건 그대로 읽는다. 보내는 토큰이 없거나 ETH이거나, 선택 체인의 토큰이 아니거나,
+  // 두 토큰이 ETH와 WETH이거나(F7 DoD-20), 연결 상태가 아니면(미연결·복원 중) 읽지 않는다.
+  const allowanceToken =
+    tokenIn &&
+    tokenIn.chainId === selectedChainId &&
+    !isNativeToken(tokenIn) &&
+    !(tokenOut && isEthWethPair({ chainId: selectedChainId, tokenIn, tokenOut }))
+      ? tokenIn.address
+      : undefined;
+  const v3AllowanceInput: TokenAllowanceReadInput | null =
+    account !== undefined && allowanceToken !== undefined
+      ? { chainId: selectedChainId, owner: account, token: allowanceToken }
+      : null;
+  // 0x 대상은 검증된 0x 성공 결과가 있을 때만 읽는다(키 없음 환경에서 요청 수 불변).
+  const zeroExAllowanceTarget = zeroExQuote?.allowanceTarget ?? null;
+  const zeroExAllowanceInput: TokenAllowanceReadInput | null =
+    v3AllowanceInput !== null && zeroExAllowanceTarget !== null
+      ? { ...v3AllowanceInput, spender: zeroExAllowanceTarget }
+      : null;
+  const v3AllowanceRead = useTokenAllowanceRead(v3AllowanceInput);
+  const zeroExAllowanceRead = useTokenAllowanceRead(zeroExAllowanceInput);
+  const v3Allowance = toAllowanceState(v3AllowanceInput, v3AllowanceRead);
+  const zeroExAllowance = toAllowanceState(zeroExAllowanceInput, zeroExAllowanceRead);
+
+  // ─── 결합 ───
+  let v3Outcome: V3RouteOutcome | null = null;
+  if (!pending) {
+    if (read.data) {
+      v3Outcome =
+        read.data.status === "success"
+          ? { status: "success", quote: read.data.quote }
+          : { status: "no-route" };
+    } else if (read.isError) {
+      v3Outcome = { status: "error" };
+    }
+  }
+
+  const restoring = wallet.status === "restoring";
+  let zeroExOutcome: ZeroExRouteOutcome | null = null;
+  if (!pending && !restoring) {
+    if (zeroExData) zeroExOutcome = toZeroExOutcome(zeroExData, zeroExQuote);
+    else if (zeroExRead.isError) zeroExOutcome = { status: "unavailable" };
+  }
+
+  const [lastSelection, setLastSelection] = useState<LastSelection | null>(null);
+
+  let state: SwapQuoteState = LOADING;
+  let route: {
+    source: RouteSource;
+    zeroEx: ZeroExAvailability | null;
+    advantageRaw: bigint | null;
+  } | null = null;
+
   if (plan.status === "idle") {
     state = IDLE;
   } else if (wrapState !== null) {
     state = wrapState;
-  } else if (pending) {
+  } else if (pending || v3Outcome === null || plan.status !== "quote") {
     state = LOADING;
-  } else if (read.data) {
-    state = read.data;
-  } else if (read.isError) {
-    state = ERROR;
+  } else if (restoring) {
+    // 복원 중에는 0x를 요청하지 않는다(DoD-30). 0x를 기다리지 않고 V3 결과만으로 정하며 0x 상태는 없다(EC-28).
+    if (v3Outcome.status === "success") {
+      state = read.data ?? LOADING;
+      route = { source: "v3", zeroEx: null, advantageRaw: null };
+    } else {
+      state = v3Outcome.status === "no-route" ? NO_ROUTE : ERROR;
+    }
+  } else if (zeroExOutcome === null) {
+    // 0x 응답 대기. 슬리피지만 바뀌었고 직전 선택 경로가 V3이면 V3 success를 유지한다(EC-24·25).
+    if (
+      v3Outcome.status === "success" &&
+      lastSelection !== null &&
+      lastSelection.source === "v3" &&
+      lastSelection.baseSignature === baseSignature &&
+      lastSelection.v3Revision === revision &&
+      read.data
+    ) {
+      state = read.data;
+      route = { source: "v3", zeroEx: lastSelection.zeroEx, advantageRaw: null };
+    } else {
+      state = LOADING;
+    }
   } else {
-    state = LOADING;
+    const ercIn = tokenIn !== null && !isNativeToken(tokenIn);
+    const connected = wallet.status === "connected";
+    const bothSucceeded = v3Outcome.status === "success" && zeroExOutcome.status === "ok";
+    const allowancePending =
+      v3Allowance.status === "loading" || zeroExAllowance.status === "loading";
+
+    if (bothSucceeded && connected && ercIn && allowancePending) {
+      // 두 대상 allowance 읽기가 끝날 때까지 기다린다(EC-18).
+      state = LOADING;
+    } else {
+      const allowances: RouteAllowances =
+        connected && ercIn && v3Allowance.allowance !== null && zeroExAllowance.allowance !== null
+          ? { v3: v3Allowance.allowance, zeroEx: zeroExAllowance.allowance }
+          : null;
+      const combined = combineRouteOutcomes({
+        v3: v3Outcome,
+        zeroEx: zeroExOutcome,
+        amountInRaw: plan.request.amountIn,
+        allowances,
+      });
+      if (combined.status === "no-route") {
+        state = NO_ROUTE;
+      } else if (combined.status === "error") {
+        state = ERROR;
+      } else if (combined.quote.source === "0x") {
+        const pricePending =
+          usdPrices.in.status === "loading" || usdPrices.out.status === "loading";
+        if (pricePending) {
+          // 0x 경로의 가격 영향은 단가가 있어야 정해진다(EC-22).
+          state = LOADING;
+        } else {
+          route = {
+            source: "0x",
+            zeroEx: toAvailability(zeroExOutcome),
+            advantageRaw: combined.advantageRaw,
+          };
+        }
+      } else {
+        state = read.data ?? LOADING;
+        route = {
+          source: "v3",
+          zeroEx: toAvailability(zeroExOutcome),
+          advantageRaw: combined.advantageRaw,
+        };
+      }
+    }
   }
 
-  // 상태 값은 상수, `amountOut`으로 메모한 `wrap` 객체, 쿼리 결과 객체라 입력·결과가 같으면 같은 참조다.
-  return <SwapQuoteContext.Provider value={state}>{children}</SwapQuoteContext.Provider>;
+  // 마지막 선택 경로를 기록한다(EC-24). 복원 중(0x 미요청)에 정한 선택은 기록하지 않는다. 값이 같으면 다시 렌더하지 않는다.
+  if (
+    route !== null &&
+    !restoring &&
+    baseSignature !== null &&
+    (lastSelection === null ||
+      lastSelection.baseSignature !== baseSignature ||
+      lastSelection.v3Revision !== revision ||
+      lastSelection.source !== route.source ||
+      lastSelection.zeroEx !== route.zeroEx)
+  ) {
+    setLastSelection({
+      baseSignature,
+      v3Revision: revision,
+      source: route.source,
+      zeroEx: route.zeroEx,
+    });
+  }
+
+  // 0x 선택 상태 객체는 가격 영향을 붙인 0x 견적이 같으면 같은 참조다.
+  const selectedZeroExQuote = route?.source === "0x" ? zeroExQuote : null;
+  const zeroExState = useMemo<SwapQuoteState | null>(
+    () => (selectedZeroExQuote === null ? null : { status: "success", quote: selectedZeroExQuote }),
+    [selectedZeroExQuote],
+  );
+  if (zeroExState !== null) state = zeroExState;
+
+  const routeSource = route?.source ?? null;
+  const routeZeroEx = route === null ? null : route.zeroEx;
+  const routeAdvantageRaw = route?.advantageRaw ?? null;
+  const sellToken = zeroExRequest?.sellToken ?? null;
+  const buyToken = zeroExRequest?.buyToken ?? null;
+  const routeInfo = useMemo<SwapRouteInfo>(() => {
+    if (routeSource === null) return null;
+    const viaTokens =
+      routeSource === "0x" &&
+      selectedZeroExQuote !== null &&
+      sellToken !== null &&
+      buyToken !== null
+        ? getZeroExViaTokens(selectedZeroExQuote.tokens, { sellToken, buyToken })
+        : NO_VIA_TOKENS;
+    return { source: routeSource, zeroEx: routeZeroEx, advantageRaw: routeAdvantageRaw, viaTokens };
+  }, [routeSource, routeZeroEx, routeAdvantageRaw, selectedZeroExQuote, sellToken, buyToken]);
+
+  const v3AllowanceStatus = v3Allowance.status;
+  const v3AllowanceValue = v3Allowance.allowance;
+  const zeroExAllowanceStatus = zeroExAllowance.status;
+  const zeroExAllowanceValue = zeroExAllowance.allowance;
+  const allowances = useMemo<RouteAllowanceStates>(
+    () => ({
+      v3: { status: v3AllowanceStatus, allowance: v3AllowanceValue },
+      zeroEx: { status: zeroExAllowanceStatus, allowance: zeroExAllowanceValue },
+    }),
+    [v3AllowanceStatus, v3AllowanceValue, zeroExAllowanceStatus, zeroExAllowanceValue],
+  );
+
+  // 상태 값은 상수, 메모한 객체, 쿼리 결과 객체라 입력·결과가 같으면 같은 참조다.
+  return (
+    <SwapQuoteContext.Provider value={state}>
+      <SwapRouteContext.Provider value={routeInfo}>
+        <RouteAllowanceContext.Provider value={allowances}>
+          {children}
+        </RouteAllowanceContext.Provider>
+      </SwapRouteContext.Provider>
+    </SwapQuoteContext.Provider>
+  );
 }
 
 // F7 스펙 §4.2 견적 상태. `quote`는 `status`가 `success`일 때만 `null`이 아니고, `wrap`이면 `amountOut`이 있다.
 export function useSwapQuote(): SwapQuoteState {
   const value = useContext(SwapQuoteContext);
   if (!value) throw new Error("useSwapQuote must be used within SwapQuoteProvider");
+  return value;
+}
+
+// 선택 경로 표시 정보(zerox-quote §4.4). 견적 상태가 `success`가 아니면 `null`이다.
+export function useSwapRoute(): SwapRouteInfo {
+  const value = useContext(SwapRouteContext);
+  if (value === undefined) throw new Error("useSwapRoute must be used within SwapQuoteProvider");
+  return value;
+}
+
+// 두 대상 allowance 상태. `TokenAllowanceProvider`가 선택 경로 대상을 고르는 데 쓴다.
+export function useRouteAllowances(): RouteAllowanceStates {
+  const value = useContext(RouteAllowanceContext);
+  if (!value) throw new Error("useRouteAllowances must be used within SwapQuoteProvider");
   return value;
 }

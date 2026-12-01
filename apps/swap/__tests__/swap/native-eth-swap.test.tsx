@@ -395,6 +395,7 @@ async function runClickTimeSample(
   const Q1 = bestStubQuote(CLICK_RULE, baseInput)!.amountOut;
   const atClick = s.probe();
   if (atClick.quote.status !== "success") throw new Error(`${change}: 견적이 success가 아니다`);
+  if (atClick.quote.quote.source === "0x") throw new Error(`${change}: V3 견적이 아니다`);
   const clickFee = atClick.quote.quote.fee;
   const clickMinimum = atClick.minimum;
   // 전제: 클릭 시점 금액·견적은 F1의 Q1이고 최소 수령량은 Q1 기준(슬리피지 50)이다.

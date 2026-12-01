@@ -2,11 +2,11 @@
 
 import type { ReactNode } from "react";
 
+import { QuoteRoute } from "@/components/quote-route";
 import { InlineUsd } from "@/components/usd-value";
 import { useAmountOutMinimum } from "@/hooks/use-amount-out-minimum";
 import {
   type PriceImpactSeverity,
-  formatFeeTier,
   formatPriceImpact,
   formatQuoteRate,
   getPriceImpactSeverity,
@@ -19,12 +19,18 @@ import { useSwapForm } from "@/providers/swap-form-provider";
 import { useSwapQuote } from "@/providers/swap-quote-provider";
 import { useSwapUsdPrices } from "@/providers/swap-usd-price-provider";
 
-// 가격 영향 등급별 색(스펙 §1.1). `text-primary`는 `--accent`다.
-const PRICE_IMPACT_SEVERITY_CLASS: Record<PriceImpactSeverity, string> = {
+// 가격 영향 표시 등급. 0x 경로에서 단가가 없거나 보내는 USD가 0이면 `unknown`이다(zerox-quote EC-16·27).
+type PriceImpactDisplaySeverity = PriceImpactSeverity | "unknown";
+
+// 가격 영향 등급별 색(스펙 §1.1). `text-primary`는 `--accent`다. `unknown`은 경고색을 쓰지 않는다.
+const PRICE_IMPACT_SEVERITY_CLASS: Record<PriceImpactDisplaySeverity, string> = {
   normal: "text-primary",
   warning: "text-warning-foreground",
   error: "text-destructive",
+  unknown: "text-muted-foreground",
 };
+
+const PRICE_IMPACT_UNKNOWN_TEXT = "알 수 없음";
 
 // 견적을 기다리는 동안 값 자리에 표시하는 스켈레톤. 동작 줄이기 환경에서는 깜박이지 않는다.
 export function QuoteSkeleton({ className }: { className?: string }) {
@@ -50,8 +56,7 @@ function QuoteRow({
   "data-testid": string;
   "data-amount-out-raw"?: string;
   "data-amount-out-minimum-raw"?: string;
-  "data-fee"?: number;
-  "data-severity"?: PriceImpactSeverity;
+  "data-severity"?: PriceImpactDisplaySeverity;
   "data-slippage-bps"?: SlippageBps;
 }) {
   return (
@@ -63,7 +68,7 @@ function QuoteRow({
 }
 
 /**
- * 받는 칸 아래의 환율 행과 `견적 정보`(예상 수령량, 최소 수령량, 가격 영향, 수수료 티어, 슬리피지 허용치).
+ * 받는 칸 아래의 환율 행과 `견적 정보`(예상 수령량, 최소 수령량, 가격 영향, 경로, 슬리피지 허용치).
  * `loading`이면 견적 값 자리에 스켈레톤, `success`이면 견적 값을 표시하고, 그 밖의 상태(`idle`, `no-route`, `error`)에서는 렌더링하지 않는다.
  * 최소 수령량은 `useAmountOutMinimum()`만 읽고, 슬리피지 허용치는 견적과 무관해 `loading`에서도 스켈레톤 없이 현재 값을 표시한다.
  */
@@ -79,7 +84,13 @@ export function QuoteDetails() {
   if (tokenIn === null || tokenOut === null) return null;
 
   const ready = quote !== null && amountInRaw !== null;
-  const severity = quote ? getPriceImpactSeverity(quote.priceImpactBps) : undefined;
+  const priceImpactBps = quote ? quote.priceImpactBps : undefined;
+  const severity: PriceImpactDisplaySeverity | undefined =
+    priceImpactBps === undefined
+      ? undefined
+      : priceImpactBps === null
+        ? "unknown"
+        : getPriceImpactSeverity(priceImpactBps);
 
   return (
     <div className="flex flex-col gap-4">
@@ -144,17 +155,21 @@ export function QuoteDetails() {
             )}
           </QuoteRow>
           <QuoteRow label="가격 영향" data-testid="quote-price-impact" data-severity={severity}>
-            {quote && severity ? (
+            {severity !== undefined && priceImpactBps !== undefined ? (
               <span className={PRICE_IMPACT_SEVERITY_CLASS[severity]}>
-                {formatPriceImpact(quote.priceImpactBps)}
+                {priceImpactBps === null
+                  ? PRICE_IMPACT_UNKNOWN_TEXT
+                  : formatPriceImpact(priceImpactBps)}
               </span>
             ) : (
               <QuoteSkeleton className="w-14" />
             )}
           </QuoteRow>
-          <QuoteRow label="수수료 티어" data-testid="quote-fee-tier" data-fee={quote?.fee}>
-            {quote ? formatFeeTier(quote.fee) : <QuoteSkeleton className="w-14" />}
-          </QuoteRow>
+          <QuoteRoute
+            quote={quote}
+            tokenOut={tokenOut}
+            skeleton={<QuoteSkeleton className="w-24" />}
+          />
           <QuoteRow
             label="슬리피지 허용치"
             data-testid="quote-slippage"

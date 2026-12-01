@@ -300,6 +300,7 @@ function expectedSwapAt(s: Scenario): ExpectedSwap {
     throw new Error("입력이 완성되지 않았다");
   }
   if (quote.status !== "success" || minimum === null) throw new Error("견적이 success가 아니다");
+  if (quote.quote.source === "0x") throw new Error("V3 견적이 아니다");
   return buildSwapTransactionRequest({
     chainId: form.chainId,
     tokenIn: form.tokenIn,

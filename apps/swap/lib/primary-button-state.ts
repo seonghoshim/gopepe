@@ -171,6 +171,7 @@ export type PrimaryButtonSourceParams = {
 /**
  * 화면의 원래 값(토큰·금액·잔액, 견적, 최소 수령량, allowance)으로 `getPrimaryButtonState`의 입력을 만든다.
  * 입력 상태는 `getSwapInputState`, 보내는 토큰이 ETH인지는 `isNativeToken`, 등급은 `getPriceImpactSeverity`로 정한다.
+ * 가격 영향이 `null`(0x 경로 알 수 없음)이면 등급은 `null`이라 `price-impact-too-high`로 막지 않는다(zerox-quote EC-16, DoD-17).
  */
 export function getPrimaryButtonStateParams({
   walletStatus,
@@ -190,8 +191,11 @@ export function getPrimaryButtonStateParams({
     inputState: getSwapInputState({ tokenIn, tokenOut, amountInRaw, balanceInRaw }),
     quoteStatus: quote.status,
     isEthIn: tokenIn !== null && isNativeToken(tokenIn),
+    // 0x 경로 가격 영향을 알 수 없으면(`null`) 등급도 없다(zerox-quote EC-16·27).
     priceImpactSeverity:
-      quote.status === "success" ? getPriceImpactSeverity(quote.quote.priceImpactBps) : null,
+      quote.status === "success" && quote.quote.priceImpactBps !== null
+        ? getPriceImpactSeverity(quote.quote.priceImpactBps)
+        : null,
     amountOutMinimum,
     allowanceStatus: allowance.status,
     allowance: allowance.allowance,

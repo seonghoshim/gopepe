@@ -165,7 +165,7 @@ function quoteDetails(): HTMLElement | null {
   return screen.queryByTestId("quote-details");
 }
 
-function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-fee-tier") {
+function detailsRow(testId: "quote-amount-out" | "quote-price-impact" | "quote-route") {
   const details = quoteDetails();
   if (!details) throw new Error("quote-details가 없다");
   return within(details).getByTestId(testId);
@@ -491,7 +491,7 @@ describe("견적 조회 — 사용자가 고른 체인·토큰·금액으로 Uni
         expect(result.current.quote.status).toBe("success");
         expect(detailsRow("quote-amount-out")).toBeTruthy();
         expect(detailsRow("quote-price-impact")).toBeTruthy();
-        expect(detailsRow("quote-fee-tier")).toBeTruthy();
+        expect(detailsRow("quote-route")).toBeTruthy();
         expect(primaryState()).toBe("insufficient-balance");
       },
       CASE_TIMEOUT_MS,
@@ -738,7 +738,7 @@ describe("견적 조회 — 사용자가 고른 체인·토큰·금액으로 Uni
 
           const quote = result.current.quote.quote!;
           expect(quote.fee, form).toBe(expected.fee);
-          expect(detailsRow("quote-fee-tier").getAttribute("data-fee"), form).toBe(
+          expect(detailsRow("quote-route").getAttribute("data-fee"), form).toBe(
             String(expected.fee),
           );
           expect(quote.amountOut, form).toBe(expected.amountOut);

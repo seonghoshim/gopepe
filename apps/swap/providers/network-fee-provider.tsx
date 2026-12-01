@@ -26,6 +26,7 @@ import {
   type NetworkFeeState,
   type NetworkFeeTxRequest,
   buildNetworkFeeTxRequest,
+  buildZeroExNetworkFeeTxRequest,
   getNetworkFeeKind,
   getNetworkFeeNote,
   getNetworkFeeSeverity,
@@ -34,6 +35,7 @@ import {
   isEthShortage,
 } from "@/lib/network-fee";
 import { getPrimaryButtonState, getPrimaryButtonStateParams } from "@/lib/primary-button-state";
+import { isZeroExSwapQuote } from "@/lib/swap-quote";
 import { getApproveAmount, getSwapDeadline } from "@/lib/swap-transaction";
 import { isNativeToken } from "@/lib/token-amount";
 import { toUsdMicros } from "@/lib/token-usd-price";
@@ -77,12 +79,26 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
   const usdPrices = useSwapUsdPrices();
   const { selectedChainId } = useSelectedChain();
 
+  // 선택 경로의 0x 견적. V3 경로이거나 견적이 `success`가 아니면 `null`이다(zerox-quote).
+  const zeroExQuote =
+    quote.status === "success" && isZeroExSwapQuote(quote.quote) ? quote.quote : null;
+
   // allowance는 쿼리 캐시의 렌더 시점 값을 우선한다. approve 영수증 뒤 캐시는 이미 새 값인데
   // context 알림이 다음 tick에 오면, 그 사이 렌더가 이전 allowance로 이전 kind·approve 금액의 키로 돌아가
-  // 다시 추정하고 그 캐시 값을 보이게 된다(EC-13, EC-14). 키는 `TokenAllowanceProvider`와 같다.
+  // 다시 추정하고 그 캐시 값을 보이게 된다(EC-13, EC-14). 키는 `TokenAllowanceProvider`가 고른 대상과 같다
+  // (0x 경로는 `allowanceTarget`, 그 밖에는 SwapRouter02, zerox-quote EC-14).
+  const zeroExAllowanceTarget = zeroExQuote?.allowanceTarget ?? null;
   const cachedAllowance = useCachedTokenAllowance(
-    allowanceContext.status === "success" && account !== undefined && tokenIn !== null
-      ? { chainId: selectedChainId, owner: account, token: tokenIn.address }
+    allowanceContext.status === "success" &&
+      account !== undefined &&
+      tokenIn !== null &&
+      (zeroExQuote === null || zeroExAllowanceTarget !== null)
+      ? {
+          chainId: selectedChainId,
+          owner: account,
+          token: tokenIn.address,
+          ...(zeroExAllowanceTarget !== null ? { spender: zeroExAllowanceTarget } : {}),
+        }
       : null,
   );
   const allowance = useMemo<TokenAllowanceState>(
@@ -115,10 +131,10 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
       : null;
   const note = kind !== null ? getNetworkFeeNote(primaryState) : null;
 
-  // 추정 시점의 최신 최소 수령량·allowance. 키에 넣지 않는다(DoD-35).
-  const latestRef = useRef({ amountOutMinimum, allowance: allowance.allowance });
+  // 추정 시점의 최신 최소 수령량·allowance·0x 견적(`transaction`·`allowanceTarget`). 키에 넣지 않는다(DoD-35).
+  const latestRef = useRef({ amountOutMinimum, allowance: allowance.allowance, zeroExQuote });
   useLayoutEffect(() => {
-    latestRef.current = { amountOutMinimum, allowance: allowance.allowance };
+    latestRef.current = { amountOutMinimum, allowance: allowance.allowance, zeroExQuote };
   });
 
   let estimateInput: NetworkFeeEstimateInput | null = null;
@@ -136,9 +152,13 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
       chainId,
       account,
       kind,
+      source: quote.status === "success" ? (zeroExQuote !== null ? "0x" : "v3") : null,
       tokenIn: tokenIn.address,
       tokenOut: tokenOut.address,
-      feeTier: kind === "swap" && quote.status === "success" ? quote.quote.fee : null,
+      feeTier:
+        kind === "swap" && quote.status === "success" && !isZeroExSwapQuote(quote.quote)
+          ? quote.quote.fee
+          : null,
       amountInRaw,
       approveAmount,
     };
@@ -149,6 +169,19 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
     switch (input.kind) {
       case "approve":
         if (latest.allowance === null) throw new Error("allowance is not loaded");
+        // 0x 경로 approve는 응답 `allowanceTarget` 대상이다(zerox-quote DoD-18).
+        if (input.source === "0x") {
+          const allowanceTarget = latest.zeroExQuote?.allowanceTarget ?? null;
+          if (allowanceTarget === null) throw new Error("0x allowance target is not ready");
+          return buildZeroExNetworkFeeTxRequest({
+            kind: "approve",
+            chainId: input.chainId,
+            token: input.tokenIn,
+            allowanceTarget,
+            allowance: latest.allowance,
+            amountInRaw: input.amountInRaw,
+          });
+        }
         return buildNetworkFeeTxRequest({
           kind: "approve",
           chainId: input.chainId,
@@ -157,6 +190,12 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
           amountInRaw: input.amountInRaw,
         });
       case "swap":
+        // 0x 경로 swap은 응답 `transaction`(to·data·value)을 추정하고 응답 `gas`는 쓰지 않는다(zerox-quote DoD-22).
+        if (input.source === "0x") {
+          const transaction = latest.zeroExQuote?.transaction;
+          if (transaction === undefined) throw new Error("0x transaction is not ready");
+          return buildZeroExNetworkFeeTxRequest({ kind: "swap", transaction });
+        }
         if (input.feeTier === null || latest.amountOutMinimum === null) {
           throw new Error("swap quote is not ready");
         }
