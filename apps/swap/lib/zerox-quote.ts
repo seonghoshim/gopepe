@@ -239,6 +239,10 @@ export function parseZeroExQuoteResponse(
     allowanceTarget,
   };
 
+  // route-panel EC-04: 블록 번호는 표시용이다. 형식이 맞지 않으면 생략하고 검증 결과는 바꾸지 않는다.
+  const blockNumber = asUint(json.blockNumber);
+  if (blockNumber !== null) quote.blockNumber = blockNumber.toString();
+
   // EC-7·EC-26: transaction.to는 quote 응답에만 검사한다.
   if (request.endpoint === "quote") {
     const transaction = parseTransaction(json.transaction);

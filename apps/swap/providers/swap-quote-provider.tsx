@@ -78,9 +78,20 @@ export type RouteAllowanceStates = {
   zeroEx: { status: TokenAllowanceStatus; allowance: bigint | null };
 };
 
+// 두 경로의 견적 결과(route-panel 스펙 §4.2). 견적 상태가 `success`일 때만 `null`이 아니다.
+export type RouteComparison = {
+  // V3 결과. V3 선택이면 항상 `success`이고, 0x 선택이면 `no-route`·`error`일 수 있다(AC-016).
+  v3: V3RouteOutcome;
+  // `null`: 지갑 복원 중이라 0x를 요청하지 않았다(EC-05).
+  // `loading`: 슬리피지만 바뀌어 V3 선택을 유지한 채 새 0x 응답을 기다린다(EC-02, AC-019).
+  // 그 밖: 경로 결합에 쓴 0x 결과다.
+  zeroEx: ZeroExRouteOutcome | { status: "loading" } | null;
+} | null;
+
 const SwapQuoteContext = createContext<SwapQuoteState | null>(null);
 const SwapRouteContext = createContext<SwapRouteInfo | undefined>(undefined);
 const RouteAllowanceContext = createContext<RouteAllowanceStates | null>(null);
+const RouteComparisonContext = createContext<RouteComparison | undefined>(undefined);
 
 const IDLE: SwapQuoteState = { status: "idle", quote: null };
 const LOADING: SwapQuoteState = { status: "loading", quote: null };
@@ -88,6 +99,11 @@ const NO_ROUTE: SwapQuoteState = { status: "no-route", quote: null };
 const ERROR: SwapQuoteState = { status: "error", quote: null };
 
 const NO_VIA_TOKENS: readonly ZeroExRouteToken[] = [];
+
+const ZEROX_LOADING = { status: "loading" } as const;
+
+// `RouteComparison`을 정한 분기. 복원 중(EC-05), 슬리피지만 바뀐 V3 유지(EC-24), 결합.
+type ComparisonBranch = "restoring" | "v3-kept" | "combined";
 
 // 렌더 중 시그니처가 바뀌면 revision을 올려 같은 렌더에서 새 revision을 쓴다.
 function useInputRevision(signature: string | null): number {
@@ -286,6 +302,8 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     zeroEx: ZeroExAvailability | null;
     advantageRaw: bigint | null;
   } | null = null;
+  // 선택 경로를 정한 분기. `route`가 정해질 때만 함께 정한다.
+  let comparisonBranch: ComparisonBranch | null = null;
 
   if (plan.status === "idle") {
     state = IDLE;
@@ -298,6 +316,7 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     if (v3Outcome.status === "success") {
       state = read.data ?? LOADING;
       route = { source: "v3", zeroEx: null, advantageRaw: null };
+      comparisonBranch = "restoring";
     } else {
       state = v3Outcome.status === "no-route" ? NO_ROUTE : ERROR;
     }
@@ -313,6 +332,7 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     ) {
       state = read.data;
       route = { source: "v3", zeroEx: lastSelection.zeroEx, advantageRaw: null };
+      comparisonBranch = "v3-kept";
     } else {
       state = LOADING;
     }
@@ -353,6 +373,7 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
             zeroEx: toAvailability(zeroExOutcome),
             advantageRaw: combined.advantageRaw,
           };
+          comparisonBranch = "combined";
         }
       } else {
         state = read.data ?? LOADING;
@@ -361,6 +382,7 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
           zeroEx: toAvailability(zeroExOutcome),
           advantageRaw: combined.advantageRaw,
         };
+        comparisonBranch = "combined";
       }
     }
   }
@@ -409,6 +431,27 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     return { source: routeSource, zeroEx: routeZeroEx, advantageRaw: routeAdvantageRaw, viaTokens };
   }, [routeSource, routeZeroEx, routeAdvantageRaw, selectedZeroExQuote, sellToken, buyToken]);
 
+  // 두 경로 결과(route-panel §4.2). 견적 상태가 `success`이고 선택 경로가 정해진 분기에서만 만든다.
+  // 분기·결과 status·quote 참조가 같으면 같은 참조다.
+  const comparisonKind = state.status === "success" && route !== null ? comparisonBranch : null;
+  const v3Status = v3Outcome?.status ?? null;
+  const v3Quote = v3Outcome?.status === "success" ? v3Outcome.quote : null;
+  const zeroExStatus = zeroExOutcome?.status ?? null;
+  const comparisonZeroExQuote = zeroExOutcome?.status === "ok" ? zeroExOutcome.quote : null;
+  const comparison = useMemo<RouteComparison>(() => {
+    if (comparisonKind === null || v3Status === null) return null;
+    let v3: V3RouteOutcome;
+    if (v3Status !== "success") v3 = { status: v3Status };
+    else if (v3Quote !== null) v3 = { status: "success", quote: v3Quote };
+    else return null;
+    if (comparisonKind === "restoring") return { v3, zeroEx: null };
+    if (comparisonKind === "v3-kept") return { v3, zeroEx: ZEROX_LOADING };
+    if (zeroExStatus === null) return null;
+    if (zeroExStatus !== "ok") return { v3, zeroEx: { status: zeroExStatus } };
+    if (comparisonZeroExQuote === null) return null;
+    return { v3, zeroEx: { status: "ok", quote: comparisonZeroExQuote } };
+  }, [comparisonKind, v3Status, v3Quote, zeroExStatus, comparisonZeroExQuote]);
+
   const v3AllowanceStatus = v3Allowance.status;
   const v3AllowanceValue = v3Allowance.allowance;
   const zeroExAllowanceStatus = zeroExAllowance.status;
@@ -426,7 +469,9 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     <SwapQuoteContext.Provider value={state}>
       <SwapRouteContext.Provider value={routeInfo}>
         <RouteAllowanceContext.Provider value={allowances}>
-          {children}
+          <RouteComparisonContext.Provider value={comparison}>
+            {children}
+          </RouteComparisonContext.Provider>
         </RouteAllowanceContext.Provider>
       </SwapRouteContext.Provider>
     </SwapQuoteContext.Provider>
@@ -451,5 +496,14 @@ export function useSwapRoute(): SwapRouteInfo {
 export function useRouteAllowances(): RouteAllowanceStates {
   const value = useContext(RouteAllowanceContext);
   if (!value) throw new Error("useRouteAllowances must be used within SwapQuoteProvider");
+  return value;
+}
+
+// 두 경로의 견적 결과(route-panel §4.2). 견적 상태가 `success`가 아니면 `null`이다.
+export function useRouteComparison(): RouteComparison {
+  const value = useContext(RouteComparisonContext);
+  if (value === undefined) {
+    throw new Error("useRouteComparison must be used within SwapQuoteProvider");
+  }
   return value;
 }
