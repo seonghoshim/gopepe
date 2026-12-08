@@ -66,6 +66,8 @@ export type ZeroExSwapQuote = {
   allowanceTarget: Address | null;
   // `/quote` 응답일 때만 있다.
   transaction?: ZeroExTransaction;
+  // 0x 응답의 `blockNumber`(10진 정수 문자열). 없거나 형식이 맞지 않으면 생략한다(route-panel EC-04).
+  blockNumber?: string;
   // bps 단위. 단가가 없거나 보내는 USD가 0이면 `null`(알 수 없음, EC-16·27)이다.
   priceImpactBps: number | null;
   fee?: undefined;

@@ -42,9 +42,12 @@ import {
 
 // T-13(zerox-quote) 통합 테스트: 경로 표시·가격 영향.
 // 앱 전체(실제 wagmi·Provider·화면)를 wagmi mock 커넥터로 Ethereum에 연결해 렌더링하고,
-// 판정은 스펙 §4.4의 testid·data 속성(quote-route[data-source·data-fee·data-via·data-advantage-raw·data-zerox·aria-expanded],
-// quote-route-details, quote-route-fill, quote-price-impact[data-severity], primary-button[data-state])과
+// 판정은 스펙 §4.4의 testid·data 속성(quote-route[data-source·data-fee·data-via·data-advantage-raw·data-zerox],
+// quote-price-impact[data-severity], primary-button[data-state]), route-panel 스펙 §4.2의 testid·data 속성
+// (route-panel, route-panel-route[data-role], route-panel-segment[data-from·data-to],
+// route-panel-source[data-source·data-proportion-bps], route-panel-unavailable[data-reason])과
 // useSwapQuote()의 status로 한다. 문구는 판정하지 않는다.
+// 경로 상세 펼치기 판정은 route-panel AC-017에 따라 위 route-panel 판정으로 바꿨다.
 // mock 경계(계획 §1, T-12와 같음): 실제 wagmi·Provider·화면, wagmi mock 커넥터, 전역 fetch URL 라우팅 스텁
 // (견적·단가 aggregate3, allowance, 0x 프록시 응답 스텁), F9 단가 규칙·실패·붙잡기. 프록시 라우트는 거치지 않는다. vi.mock은 쓰지 않는다.
 // 이 경계는 실제 0x 응답 형태를 증명하지 못한다.
@@ -452,20 +455,21 @@ describe("경로 표시 — 어느 경로가 얼마나 더 받는지 간단히, 
     );
   });
 
-  describe("경로 상세 펼치기", () => {
+  describe("경로 패널 구간 표시", () => {
     /**
      * @spec DoD-15
-     * @given 선택 경로가 0x이고 route.fills가 여러 항목인 견적이며 경로 행이 접혀 있다(aria-expanded=false)
-     * @when 경로 행을 누른다
-     * @then quote-route[aria-expanded]가 true가 된다
-     * @then 그 자리에 quote-route-details가 펼쳐진다
-     * @then quote-route-fill이 route.fills 항목 수만큼 있다
-     * @then 각 quote-route-fill의 data-from·data-to(소문자 주소), data-source(0x 소스 이름 그대로), data-proportion-bps가 대응하는 fill과 같다
+     * @spec route-panel AC-017 AC-008 AC-009
+     * @given 선택 경로가 0x이고 route.fills가 ETH→DAI Uniswap_V3 6000, ETH→USDC Curve 4000, DAI→USDC Balancer_V2 6000인 견적
+     * @when 견적이 success가 되고 패널이 ready가 된다(경로 행 클릭 없음)
+     * @then quote-route[data-source]가 0x이고 aria-expanded가 없다
+     * @then 선택 경로 영역의 route-panel-segment가 (ETH→DAI), (ETH→USDC), (DAI→USDC) 순으로 소문자 data-from·data-to를 갖는다
+     * @then 각 구간의 route-panel-source data-source·data-proportion-bps가 대응 fill과 같다
      */
     it(
-      "[DoD-15] 경로 행을 누르면 상세가 펼쳐지고 fill마다 quote-route-fill을 표시한다",
+      "[DoD-15] 0x 분할 경로를 패널에서 구간·DEX별 소스와 비율로 표시한다",
       async () => {
         // 보내는 ETH(0x 표기) → DAI·USDC 분할, DAI → USDC. 주소는 대소문자를 섞은 원래 표기로 응답한다.
+        // 세 fill은 서로 다른 (from, to) 구간이라 구간마다 fill 하나가 막대 하나로 대응한다.
         const fills: ZeroxFill[] = [
           { from: ETH, to: DAI, source: "Uniswap_V3", proportionBps: "6000" },
           { from: ETH, to: USDC, source: "Curve", proportionBps: "4000" },
@@ -481,23 +485,31 @@ describe("경로 표시 — 어느 경로가 얼마나 더 받는지 간단히, 
         );
         const view = await renderPair(ETH_USDC, "1");
         await waitForRoute(view);
-        // 전제: 0x가 선택됐고 경로 행이 접혀 있다.
+        await waitUntil(
+          () => expect(screen.getByTestId("route-panel").getAttribute("data-state")).toBe("ready"),
+          READY_TIMEOUT_MS,
+        );
+        await settlePendingWork();
+
         expect(route().getAttribute("data-source")).toBe("0x");
-        expect(route().getAttribute("aria-expanded")).toBe("false");
-        expect(screen.queryByTestId("quote-route-details")).toBeNull();
+        expect(route().hasAttribute("aria-expanded")).toBe(false);
 
-        fireEvent.click(route());
-        await waitUntil(() => expect(route().getAttribute("aria-expanded")).toBe("true"));
-
-        const details = within(quoteDetails()).getByTestId("quote-route-details");
-        const rows = within(details).getAllByTestId("quote-route-fill");
-        expect(rows).toHaveLength(fills.length);
-        rows.forEach((row, index) => {
+        const selected = within(screen.getByTestId("route-panel"))
+          .getAllByTestId("route-panel-route")
+          .filter((area) => area.getAttribute("data-role") === "selected");
+        expect(selected).toHaveLength(1);
+        const segments = within(selected[0]!).getAllByTestId("route-panel-segment");
+        expect(segments).toHaveLength(fills.length);
+        segments.forEach((segment, index) => {
           const fill = fills[index]!;
-          expect(row.getAttribute("data-from"), `fill ${index}`).toBe(fill.from.toLowerCase());
-          expect(row.getAttribute("data-to"), `fill ${index}`).toBe(fill.to.toLowerCase());
-          expect(row.getAttribute("data-source"), `fill ${index}`).toBe(fill.source);
-          expect(row.getAttribute("data-proportion-bps"), `fill ${index}`).toBe(fill.proportionBps);
+          expect(segment.getAttribute("data-from"), `구간 ${index}`).toBe(fill.from.toLowerCase());
+          expect(segment.getAttribute("data-to"), `구간 ${index}`).toBe(fill.to.toLowerCase());
+          const bars = within(segment).getAllByTestId("route-panel-source");
+          expect(bars, `구간 ${index}`).toHaveLength(1);
+          expect(bars[0]!.getAttribute("data-source"), `구간 ${index}`).toBe(fill.source);
+          expect(bars[0]!.getAttribute("data-proportion-bps"), `구간 ${index}`).toBe(
+            fill.proportionBps,
+          );
         });
       },
       CASE_TIMEOUT_MS,
@@ -507,9 +519,11 @@ describe("경로 표시 — 어느 경로가 얼마나 더 받는지 간단히, 
   describe("0x를 쓸 수 없어 V3 경로가 선택된 경우", () => {
     /**
      * @spec EC-13
+     * @spec route-panel AC-016 AC-017
      * @given V3 견적은 성공하고 0x 사용 불가 표본: 키 없음(503 → no-key), 상류 오류(502 → unavailable). 정상 대비는 같은 입력에서 0x가 ok이지만 수령량이 V3보다 적어 V3가 선택되는 경우다
-     * @when 경로 행을 펼친다
-     * @then quote-route-details가 있고 quote-route[data-zerox]는 표본별 no-key, unavailable이다
+     * @when 견적이 success가 되고 패널이 ready가 된다(경로 행 클릭 없음)
+     * @then quote-route[data-zerox]는 표본별 no-key, unavailable이다
+     * @then 다른 경로 영역의 route-panel-unavailable[data-reason]이 data-zerox와 같은 값이다
      * @then quote-price-impact[data-severity]와 primary-button[data-state]는 정상 대비와 같다
      */
     it(
@@ -528,15 +542,23 @@ describe("경로 표시 — 어느 경로가 얼마나 더 받는지 간단히, 
               expect(rpc.zerox.requests(matchZerox.endpoint("quote")).length).toBeGreaterThan(0),
             READY_TIMEOUT_MS,
           );
+          await waitUntil(
+            () =>
+              expect(screen.getByTestId("route-panel").getAttribute("data-state"), label).toBe(
+                "ready",
+              ),
+            READY_TIMEOUT_MS,
+          );
           await settlePendingWork();
           // 전제: V3가 선택됐다.
           expect(route().getAttribute("data-source"), label).toBe("v3");
 
-          fireEvent.click(route());
-          await waitUntil(() => expect(route().getAttribute("aria-expanded"), label).toBe("true"));
-          await settlePendingWork();
+          const unavailable = within(screen.getByTestId("route-panel"))
+            .getAllByTestId("route-panel-route")
+            .filter((area) => area.getAttribute("data-role") === "alternative")
+            .flatMap((area) => within(area).queryAllByTestId("route-panel-unavailable"));
           return {
-            details: within(quoteDetails()).queryByTestId("quote-route-details"),
+            unavailable,
             zerox: route().getAttribute("data-zerox"),
             observed: { severity: severity(), primary: primaryState() } satisfies Observed,
           };
@@ -557,8 +579,11 @@ describe("경로 표시 — 어느 경로가 얼마나 더 받는지 간단히, 
           resetSample();
           const result = await observe(sample.label, sample.zerox);
 
-          expect(result.details, sample.label).not.toBeNull();
           expect(result.zerox, sample.label).toBe(sample.expected);
+          expect(result.unavailable, sample.label).toHaveLength(1);
+          expect(result.unavailable[0]!.getAttribute("data-reason"), sample.label).toBe(
+            sample.expected,
+          );
           expect(result.observed, sample.label).toEqual(normal.observed);
         }
       },

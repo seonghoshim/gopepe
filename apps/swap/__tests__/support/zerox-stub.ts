@@ -101,6 +101,9 @@ export type ZeroxLiquidityOptions = {
   gas?: string;
   gasPrice?: string;
   zid?: string;
+  // 응답 최상위 `blockNumber`(route-panel EC-04). 생략하면 `STUB_ZEROX_BLOCK_NUMBER`,
+  // 문자열이면 그 값 그대로(형식 오류 표본 포함), null이면 필드 자체를 넣지 않는다
+  blockNumber?: string | null;
 };
 
 export type ZeroxDelay = {
@@ -194,7 +197,7 @@ export function zeroxLiquidityBody(
     }));
 
   const body: Record<string, unknown> = {
-    blockNumber: STUB_ZEROX_BLOCK_NUMBER,
+    blockNumber: options.blockNumber === undefined ? STUB_ZEROX_BLOCK_NUMBER : options.blockNumber,
     buyAmount: buyAmount.toString(),
     buyToken,
     sellAmount: sellAmount.toString(),
@@ -220,6 +223,9 @@ export function zeroxLiquidityBody(
     totalNetworkFee: null,
     zid: options.zid ?? STUB_ZEROX_ZID,
   };
+  if (options.blockNumber === null) {
+    delete body.blockNumber;
+  }
 
   if (request.endpoint === "quote") {
     const data = encodeFunctionData({

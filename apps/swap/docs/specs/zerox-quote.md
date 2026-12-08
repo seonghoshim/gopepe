@@ -1,7 +1,7 @@
 # 스펙: zerox-quote (0x Swap API 연동)
 
 - 상태: 완료
-- 최종 갱신: 2026-12-01
+- 최종 갱신: 2026-12-07
 
 ## 1. 목표
 
@@ -43,7 +43,7 @@
 - DoD-12: 선택 경로가 V3이면 경로 요약에 수수료 티어를 표시한다 — 검증: 통합 테스트 (`data-fee`) [제안 후 승인]
 - DoD-13: 선택 경로가 0x이면 경로 요약에 `route.tokens`의 경유 토큰을 표시한다 — 검증: 통합 테스트 (`data-via`) [사용자 결정]
 - DoD-14: 두 견적이 모두 성공하면 경로 요약에 선택 경로가 다른 경로보다 더 받는 양을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw`) [사용자 결정]
-- DoD-15: 경로 행을 누르면 그 자리에 `quote-route-details`가 펼쳐지고, 0x 경로의 `route.fills` 항목마다 `quote-route-fill`을 하나씩 표시한다 — 검증: 통합 테스트 (`aria-expanded`, `quote-route-fill`의 data 속성) [사용자 결정]
+- DoD-15: 경로 행을 누르면 그 자리에 `quote-route-details`가 펼쳐지고, 0x 경로의 `route.fills` 항목마다 `quote-route-fill`을 하나씩 표시한다 — 검증: 통합 테스트 (`aria-expanded`, `quote-route-fill`의 data 속성) [사용자 결정] → route-panel AC-017로 대체: 경로 행 펼치기는 없어지고(AC-003), 0x 분할 경로는 경로 패널(AC-007~011)에 표시한다. 판정은 `route-panel-segment`·`route-panel-source`의 data 속성으로 하며 `quote-route` 누르기와 `aria-expanded` 판정은 없다
 
 ### 3.3 가격 영향
 
@@ -94,15 +94,15 @@
 
 ### 4.4 DOM
 
-- `quote-route`: 경로 행. `aria-expanded`를 둔다 [제안 후 승인]
+- `quote-route`: 경로 행. `aria-expanded`를 둔다 [제안 후 승인] → route-panel AC-017로 대체: `aria-expanded`를 제거하고 요약만 보여 준다(route-panel AC-003, §4.2). 아래 data 속성은 그대로다
   - `data-source`: `v3` | `0x` [제안 후 승인]
   - `data-fee`: 선택 경로가 V3일 때 수수료 티어 [제안 후 승인]
   - `data-via`: 선택 경로가 0x일 때 경유 토큰 주소. 소문자, 쉼표 구분. 경유 토큰이 없으면 빈 문자열 [제안 후 승인]
   - `data-advantage-raw`: 선택 경로 수령량 − 다른 경로 수령량(raw 정수 문자열, 음수 가능). 다른 경로 견적이 없으면 속성이 없다 [제안 후 승인]
   - `data-zerox`: `ok` | `no-liquidity` | `unavailable` | `no-key` [제안 후 승인]
   - 지갑 복원 중에는 `data-zerox`가 없다(EC-28) [사용자 결정]
-- `quote-route-details`: 펼친 경로 상세 [제안 후 승인]
-- `quote-route-fill`: 0x fill 한 항목. `data-from`·`data-to`(소문자 주소), `data-source`(0x 소스 이름 그대로), `data-proportion-bps` [제안 후 승인]
+- `quote-route-details`: 펼친 경로 상세 [제안 후 승인] → route-panel AC-017로 대체: 제거한다(route-panel AC-003, §4.2). 경로 상세는 경로 패널 `route-panel`이 보여 준다
+- `quote-route-fill`: 0x fill 한 항목. `data-from`·`data-to`(소문자 주소), `data-source`(0x 소스 이름 그대로), `data-proportion-bps` [제안 후 승인] → route-panel AC-017로 대체: 제거한다(route-panel AC-003, §4.2). 0x fill은 구간별 소스 막대 `route-panel-segment`·`route-panel-source`로 보여 준다(route-panel AC-008·009)
 - `quote-price-impact[data-severity]`에 `unknown`을 더한다 [제안 후 승인]
 - `quote-fee-tier`를 제거한다 [제안 후 승인]
 
@@ -139,7 +139,7 @@
 - EC-10: V3 `no-route` + 0x 사용 불가이면, 키 없음은 `no-route`, 그 밖은 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
 - EC-11: V3 `error` + 0x 성공이면 0x 경로다 — 검증: 통합 테스트 [사용자 결정]
 - EC-12: V3 `error` + 0x 사용 불가 또는 `liquidityAvailable: false`이면 `quote-error`다 — 검증: 통합 테스트 [사용자 결정]
-- EC-13: 0x 사용 불가로 V3 경로가 선택되면 `quote-route[data-zerox]`가 `ok`가 아니고 경로 상세에 0x 견적 없음을 표시하며, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (경로 상세의 0x 견적 없음 표시는 `quote-route-details`가 펼쳐진 상태의 `quote-route[data-zerox]` 값으로 판정, `primary-button[data-state]`) [사용자 결정]
+- EC-13: 0x 사용 불가로 V3 경로가 선택되면 `quote-route[data-zerox]`가 `ok`가 아니고 경로 상세에 0x 견적 없음을 표시하며, 경고색과 주 버튼 변화는 없다 — 검증: 통합 테스트 (경로 상세의 0x 견적 없음 표시는 `quote-route-details`가 펼쳐진 상태의 `quote-route[data-zerox]` 값으로 판정, `primary-button[data-state]`) [사용자 결정] → route-panel AC-017로 대체: 경로 상세의 0x 견적 없음 표시는 경로 패널 다른 경로 영역의 `route-panel-unavailable[data-reason]`(route-panel AC-016)으로 판정한다. `quote-route[data-zerox]`가 `ok`가 아님, 경고색과 주 버튼 변화 없음은 그대로다
 
 ### 5.3 승인 경로 우대
 
