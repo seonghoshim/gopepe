@@ -1,7 +1,7 @@
 # 스펙: native-eth (ETH 입력·출력 스왑과 ETH ↔ WETH 전환)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-21
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -32,7 +32,7 @@ ETH가 낀 페어를 실행할 수 있게 한다. 사용자가 ETH를 보내는 
 - 네트워크 수수료 표시·경고와 달러 환산(overview 미결정 12·13) [사용자 결정]
 - ETH 가스 부족 사전 판정과 가스 추정으로 예약량을 정하는 것. ETH 금액이 잔액 이하이면 `잔액 부족`이 아니라는 F2 규칙을 유지한다 [사용자 결정]
 - 배치 실행(EIP-5792), Permit2 (미결정 14) [사용자 결정]
-- 멀티홉, exactOutput, `refundETH` [사용자 결정]
+- 멀티홉, exactOutput, `refundETH` [사용자 결정] → exact-output AC-022로 대체: exactOutput(`exactOutputSingle`)과 `refundETH`는 exact-output 스펙에서 한다. 멀티홉은 그대로 비목표다
 - unwrap을 SwapRouter02로 보내는 대체 경로와 EIP-7702 계정 전용 실패 안내. WETH9 `withdraw`는 ETH를 2300 가스 stipend로 보내므로, `receive`가 그 안에 끝나지 않는 위임 코드를 가진 계정은 unwrap이 실패한다. 이 실패는 F6 분류·문구(§5)로 보인다 [사용자 결정]
 - ETH 입력 스왑·wrap·unwrap 뒤 잔액 감소 안내. 안내는 F6대로 approve 성공 뒤에만 한다 [사용자 결정]
 - 메인넷 수동 확인. 실제 지갑(EIP-7702 스마트 계정 포함)의 unwrap 동작은 미검증으로 남긴다 [사용자 결정]
@@ -45,15 +45,15 @@ ETH가 낀 페어를 실행할 수 있게 한다. 사용자가 ETH를 보내는 
 
 - DoD-1: 보내는 토큰이 ETH이고 받는 토큰이 WETH가 아닌 ERC-20일 때, 견적이 `success`이고 가격 영향이 `error` 등급이 아니며 최소 수령량이 0보다 크면 주 버튼은 allowance 상태와 무관하게 `swap-ready`이고 활성이다 — 검증: 단위 테스트, 통합 테스트 [사용자 결정]
 - DoD-2: 한쪽이 ETH인 스왑 페어도 견적 `success`에서 가격 영향이 `error` 등급이면 주 버튼은 `price-impact-too-high`다 — 검증: 단위 테스트 [사용자 결정]
-- DoD-3: 한쪽이 ETH인 스왑 페어도 견적 `success`에서 최소 수령량이 0이면 주 버튼은 `amount-too-small`이다 — 검증: 단위 테스트 [사용자 결정]
+- DoD-3: 한쪽이 ETH인 스왑 페어도 견적 `success`에서 최소 수령량이 0이면 주 버튼은 `amount-too-small`이다 — 검증: 단위 테스트 [사용자 결정] → exact-output AC-013으로 한정: `exact-in`에만 적용하고 `exact-out`은 `amount-too-small`을 판정하지 않는다(AC-018, 보호 기준은 최대 지불량)
 - DoD-4: 받는 토큰이 ETH이고 보내는 토큰이 WETH가 아닌 ERC-20이면, 견적 `success` 뒤 주 버튼은 ERC-20↔ERC-20 페어와 같은 allowance 판정(F5 DoD-7~11)을 따른다 — 검증: 단위 테스트, 통합 테스트 [사용자 결정]
 - DoD-5: 주 버튼 상태는 어떤 입력에서도 `quote-ready`가 되지 않는다 — 검증: 단위 테스트 [사용자 결정]
-- DoD-6: 주 버튼 상태는 위에서부터 먼저 해당하는 것으로 정한다: `restoring` → `disconnected` → `awaiting-signature` → `approving` → `swapping` → `wrapping` → `unwrapping` → `select-token` → `enter-amount` → `insufficient-balance` → `quoting` → `no-route` → `quote-error` → `wrap-ready` → `unwrap-ready` → `price-impact-too-high` → `amount-too-small` → `allowance-error` → `checking-allowance` → `approve-required` → `swap-ready` — 검증: 단위 테스트 [제안 후 승인]
+- DoD-6: 주 버튼 상태는 위에서부터 먼저 해당하는 것으로 정한다: `restoring` → `disconnected` → `awaiting-signature` → `approving` → `swapping` → `wrapping` → `unwrapping` → `select-token` → `enter-amount` → `insufficient-balance` → `quoting` → `no-route` → `quote-error` → `wrap-ready` → `unwrap-ready` → `price-impact-too-high` → `amount-too-small` → `allowance-error` → `checking-allowance` → `approve-required` → `swap-ready` — 검증: 단위 테스트 [제안 후 승인] → exact-output AC-019로 한정: `insufficient-balance`가 견적 상태보다 앞서는 순서는 `exact-in`에만 적용하고 `exact-out`은 견적 `success` 뒤 최대 지불량으로 판정하고 `amount-too-small`은 판정하지 않는다(EC-09)
 
 ### 3.2 ETH가 낀 스왑 트랜잭션
 
 - DoD-7: 보내는 토큰이 ETH인 `swap-ready`에서 주 버튼을 누르면 `swapRouter02`에 `multicall(deadline, [exactInputSingle(params)])` 트랜잭션을 보내고, `params`·`deadline`은 F5 DoD-16·17과 같다(`tokenIn`은 WETH 치환 주소) — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정]
-- DoD-8: 보내는 토큰이 ETH인 스왑 트랜잭션의 `value`는 클릭 시점 `amountInRaw`다 — 검증: 통합 테스트 (지갑 스텁 요청의 `value`) [사용자 결정]
+- DoD-8: 보내는 토큰이 ETH인 스왑 트랜잭션의 `value`는 클릭 시점 `amountInRaw`다 — 검증: 통합 테스트 (지갑 스텁 요청의 `value`) [사용자 결정] → exact-output AC-022로 한정: `exact-in`에만 적용하고 `exact-out`은 V3 경로의 `value`가 최대 지불량이다(0x 경로는 AC-024의 `transaction.value`)
 - DoD-9: 받는 토큰이 ETH인 `swap-ready`에서 주 버튼을 누르면 `swapRouter02`에 `multicall(deadline, [exactInputSingle(params), unwrapWETH9(amountMinimum, recipient)])` 트랜잭션을 보낸다. `params.recipient`는 `ADDRESS_THIS`이고 나머지 `params`와 `deadline`은 F5 DoD-16·17과 같으며(`tokenOut`은 WETH 치환 주소), `amountMinimum`은 클릭 시점 `useAmountOutMinimum()`, `recipient`는 연결 계정이다 — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정]
 - DoD-10: 보내는 토큰이 ETH가 아닌 스왑 트랜잭션의 지갑 요청에 `value`가 없거나 0이다 — 검증: 통합 테스트 (지갑 스텁 요청의 `value`) [사용자 결정]
 - DoD-11: Ethereum 포크에서 DoD-7·8 인코딩의 ETH→USDC 스왑이 체결되고, USDC 잔액 증가량이 `amountOutMinimum` 이상이다 — 검증: 통합 테스트 (anvil 포크) [사용자 결정]
@@ -72,8 +72,8 @@ ETH가 낀 페어를 실행할 수 있게 한다. 사용자가 ETH를 보내는 
 
 ### 3.4 wrap·unwrap 트랜잭션
 
-- DoD-21: `wrap-ready`에서 주 버튼을 누르면 선택 체인 WETH 주소에 `deposit()` 트랜잭션을 보내고 `value`는 클릭 시점 `amountInRaw`다 — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정]
-- DoD-22: `unwrap-ready`에서 주 버튼을 누르면 선택 체인 WETH 주소에 `withdraw(클릭 시점 amountInRaw)` 트랜잭션을 보내고 지갑 요청에 `value`가 없거나 0이다 — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정]
+- DoD-21: `wrap-ready`에서 주 버튼을 누르면 선택 체인 WETH 주소에 `deposit()` 트랜잭션을 보내고 `value`는 클릭 시점 `amountInRaw`다 — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정] → exact-output AC-026으로 한정: `exact-in`에만 적용하고 `exact-out`은 `value`가 클릭 시점 지정 받는 금액이다
+- DoD-22: `unwrap-ready`에서 주 버튼을 누르면 선택 체인 WETH 주소에 `withdraw(클릭 시점 amountInRaw)` 트랜잭션을 보내고 지갑 요청에 `value`가 없거나 0이다 — 검증: 통합 테스트 (지갑 스텁 요청 디코딩) [사용자 결정] → exact-output AC-026으로 한정: `exact-in`에만 적용하고 `exact-out`은 `withdraw` 금액이 클릭 시점 지정 받는 금액이다
 - DoD-23: wrap·unwrap은 트랜잭션 전송 전에 `useEnsureChain()`을 호출하고 트랜잭션을 선택 체인으로 보낸다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-24: Ethereum 포크에서 DoD-21 인코딩의 wrap이 체결되고 WETH 잔액이 금액만큼 늘어난다 — 검증: 통합 테스트 (anvil 포크) [사용자 결정]
 - DoD-25: Ethereum 포크에서 DoD-22 인코딩의 unwrap이 체결되고 WETH 잔액이 금액만큼 줄어든다. 준비 단계에서 계정의 위임 코드를 지우고 테스트 뒤 스냅샷으로 되돌린다 — 검증: 통합 테스트 (anvil 포크) [사용자 결정]

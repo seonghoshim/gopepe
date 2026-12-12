@@ -15,10 +15,11 @@ import { type ZeroExQuoteReadInput, useZeroExQuoteRead } from "@/hooks/use-zerox
 import type { ZeroExReadResult } from "@/lib/read-zerox-quote";
 import {
   type SwapQuoteState,
+  type TradeType,
   type ZeroExRouteToken,
   type ZeroExSwapQuote,
   isEthWethPair,
-  planSwapQuote,
+  planTradeQuote,
 } from "@/lib/swap-quote";
 import {
   type RouteAllowances,
@@ -27,11 +28,13 @@ import {
   type ZeroExAvailability,
   type ZeroExRouteOutcome,
   calculateZeroExPriceImpactBps,
+  combineExactOutputRouteOutcomes,
   combineRouteOutcomes,
+  getExactOutputAmountInMaximum,
 } from "@/lib/swap-route";
 import type { TokenUsdPriceState, UsdPrice } from "@/lib/token-usd-price";
 import { isNativeToken } from "@/lib/token-amount";
-import { getZeroExViaTokens } from "@/lib/zerox-quote";
+import { getZeroExViaTokens, isZeroExBuyQuoteRequest } from "@/lib/zerox-quote";
 
 import { useSelectedChain } from "./selected-chain-provider";
 import { useSlippage } from "./slippage-provider";
@@ -43,11 +46,19 @@ export const SWAP_QUOTE_DEBOUNCE_MS = 300;
 
 // 견적할 입력이 바뀐 횟수. 시그니처가 바뀔 때마다 revision이 오른다. 견적하지 않는 입력이면 시그니처가 `null`이다.
 // V3 시그니처는 체인, 치환 전 두 토큰 주소, `amountInRaw`다(계정·슬리피지가 바뀌어도 V3는 다시 읽지 않는다, EC-17).
+// `exact-out`이면 `amountInRaw` 자리에 `exact-out:${amountOutRaw}`를 둔다. 지정 방향이 바뀌어도 시그니처가 바뀐다(exact-output EC-02).
 // 0x 시그니처는 V3 시그니처에 연결 계정과 슬리피지를 더한 것이다(EC-3, EC-17).
 type InputRevision = {
   signature: string | null;
   revision: number;
 };
+
+// revision을 뺀 V3 읽기 입력. 방향별 union을 유지하도록 분배해서 뺀다.
+type SwapQuoteReadTarget = SwapQuoteReadInput extends infer Input
+  ? Input extends unknown
+    ? Omit<Input, "revision">
+    : never
+  : never;
 
 // 마지막으로 정한 선택 경로. 슬리피지만 바뀐 동안 V3 선택을 유지하는 데 쓴다(EC-24).
 type LastSelection = {
@@ -88,7 +99,26 @@ export type RouteComparison = {
   zeroEx: ZeroExRouteOutcome | { status: "loading" } | null;
 } | null;
 
+// 지정 방향과 방향별 실효 금액(exact-output 스펙 §4.3). 같은 렌더의 견적 상태(`useSwapQuote()`)와 짝이 맞는다.
+export type SwapTradeQuoteInfo = {
+  // 견적을 정한 지정 방향. `useSwapForm().tradeType`과 같다.
+  tradeType: TradeType;
+  // 보내는 금액.
+  // - `exact-in`: 사용자가 지정한 `useSwapForm().amountInRaw` 그대로
+  // - `exact-out`: 예상 보낼 양. 견적 `success`이면 선택 경로의 `quote.amountIn`(V3 `amountIn`, 0x `sellAmount`),
+  //   `wrap`이면 지정 받는 금액, 그 밖(`idle`·`loading`·`no-route`·`error`)이면 `null`(AC-003·026, EC-02)
+  amountInRaw: bigint | null;
+  // 받는 금액.
+  // - `exact-in`: 견적 `success`이면 `quote.amountOut`, `wrap`이면 `amountOut`, 그 밖이면 `null`
+  // - `exact-out`: 지정 받는 금액 `useSwapForm().amountOutRaw` 그대로
+  amountOutRaw: bigint | null;
+  // 최대 지불량(AC-013). `exact-out`이고 견적이 `success`일 때만 값이 있다.
+  // V3 선택이면 `getAmountInMaximum(quote.amountIn, slippageBps)`(슬리피지만 바뀌면 즉시 다시 계산, EC-03), 0x 선택이면 `maxSellAmount`다.
+  amountInMaximum: bigint | null;
+};
+
 const SwapQuoteContext = createContext<SwapQuoteState | null>(null);
+const SwapTradeQuoteContext = createContext<SwapTradeQuoteInfo | null>(null);
 const SwapRouteContext = createContext<SwapRouteInfo | undefined>(undefined);
 const RouteAllowanceContext = createContext<RouteAllowanceStates | null>(null);
 const RouteComparisonContext = createContext<RouteComparison | undefined>(undefined);
@@ -158,17 +188,21 @@ function toAvailability(outcome: ZeroExRouteOutcome): ZeroExAvailability {
  * 7. 선택 경로가 0x이고 USD 단가 조회 중이면 `loading`(EC-22). 가격 영향은 F9 단가로 계산하고
  *    단가가 없거나 보내는 USD가 0이면 `null`이다(DoD-16, EC-16·27)
  *
+ * `exact-out`(받는 금액 지정)이면 같은 순서로 받는 금액 지정 견적을 읽는다(exact-output 스펙 AC-008~012·016·018·026).
+ * 1은 지정 받는 금액 기준, 2의 `wrap`은 지정 받는 금액, 6은 `combineExactOutputRouteOutcomes`(예상 보낼 양 기준)이고
+ * 0x 가격 영향은 0x `sellAmount`(예상 보낼 양)를 보내는 금액으로 본다. 지정 방향·지정 금액·토큰·연결 계정이 바뀌면 즉시 `loading`이다(EC-02).
+ *
  * V3·0x 각각 revision이 쿼리 키에 있어 이전 입력의 응답은 다른 키에만 쌓이고 표시되지 않는다.
  */
 export function SwapQuoteProvider({ children }: { children: ReactNode }) {
-  const { chainId, tokenIn, tokenOut, amountInRaw } = useSwapForm();
+  const { chainId, tokenIn, tokenOut, amountInRaw, tradeType, amountOutRaw } = useSwapForm();
   const { selectedChainId } = useSelectedChain();
   const { slippageBps } = useSlippage();
   const wallet = useWalletRestore();
   const account = wallet.address;
   const usdPrices = useSwapUsdPrices();
 
-  const plan = planSwapQuote({ chainId, tokenIn, tokenOut, amountInRaw });
+  const plan = planTradeQuote({ chainId, tokenIn, tokenOut, tradeType, amountInRaw, amountOutRaw });
 
   // `wrap` 상태 객체는 `amountOut`이 같으면 같은 참조다.
   const wrapAmountOut = plan.status === "wrap" ? plan.amountOut : null;
@@ -179,17 +213,32 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     [wrapAmountOut],
   );
 
-  const readInputBase =
-    plan.status === "quote" && tokenIn !== null && tokenOut !== null
-      ? { tokenIn: tokenIn.address, tokenOut: tokenOut.address, request: plan.request }
-      : null;
+  let readInputBase: SwapQuoteReadTarget | null = null;
+  if (tokenIn !== null && tokenOut !== null) {
+    if (plan.status === "quote") {
+      readInputBase = {
+        tokenIn: tokenIn.address,
+        tokenOut: tokenOut.address,
+        request: plan.request,
+      };
+    } else if (plan.status === "quote-exact-out") {
+      readInputBase = {
+        tradeType: "exact-out",
+        tokenIn: tokenIn.address,
+        tokenOut: tokenOut.address,
+        request: plan.request,
+      };
+    }
+  }
 
   const signature = readInputBase
     ? [
         readInputBase.request.chainId,
         readInputBase.tokenIn.toLowerCase(),
         readInputBase.tokenOut.toLowerCase(),
-        readInputBase.request.amountIn.toString(),
+        readInputBase.tradeType === "exact-out"
+          ? `exact-out:${readInputBase.request.amountOut.toString()}`
+          : readInputBase.request.amountIn.toString(),
       ].join(":")
     : null;
   const baseSignature =
@@ -217,25 +266,41 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
   const read = useSwapQuoteRead(readInput, !pending);
 
   // ─── 0x 견적 ───
-  const zeroExInput: ZeroExQuoteReadInput | null =
-    readInputBase !== null && tokenIn !== null && tokenOut !== null
-      ? {
-          revision: zeroExRevision,
-          chainId: readInputBase.request.chainId,
-          tokenIn,
-          tokenOut,
-          amountInRaw: readInputBase.request.amountIn,
-          slippageBps,
-        }
-      : null;
+  let zeroExInput: ZeroExQuoteReadInput | null = null;
+  if (readInputBase !== null && tokenIn !== null && tokenOut !== null) {
+    zeroExInput =
+      readInputBase.tradeType === "exact-out"
+        ? {
+            revision: zeroExRevision,
+            chainId: readInputBase.request.chainId,
+            tokenIn,
+            tokenOut,
+            tradeType: "exact-out",
+            amountOutRaw: readInputBase.request.amountOut,
+            slippageBps,
+          }
+        : {
+            revision: zeroExRevision,
+            chainId: readInputBase.request.chainId,
+            tokenIn,
+            tokenOut,
+            amountInRaw: readInputBase.request.amountIn,
+            slippageBps,
+          };
+  }
   const zeroExRead = useZeroExQuoteRead(zeroExInput, !pending);
   const zeroExRequest = zeroExRead.request;
 
   // 0x 견적에 F9 단가로 가격 영향을 붙인다(DoD-16, EC-16·27). 결과·단가가 같으면 같은 참조다.
+  // 보내는 금액은 `exact-in`이면 요청 `sellAmount`, `exact-out`이면 응답 `sellAmount`(예상 보낼 양)다(exact-output AC-016).
   const priceIn = toUsdPrice(usdPrices.in);
   const priceOut = toUsdPrice(usdPrices.out);
   const zeroExData = zeroExRead.data;
-  const zeroExAmountIn = zeroExRequest?.sellAmount ?? null;
+  let zeroExAmountIn: bigint | null = null;
+  if (zeroExRequest !== null) {
+    if (!isZeroExBuyQuoteRequest(zeroExRequest)) zeroExAmountIn = zeroExRequest.sellAmount;
+    else if (zeroExData?.status === "ok") zeroExAmountIn = zeroExData.quote.amountIn ?? null;
+  }
   const zeroExQuote = useMemo<ZeroExSwapQuote | null>(() => {
     if (zeroExData?.status !== "ok" || zeroExAmountIn === null) return null;
     return {
@@ -309,7 +374,11 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     state = IDLE;
   } else if (wrapState !== null) {
     state = wrapState;
-  } else if (pending || v3Outcome === null || plan.status !== "quote") {
+  } else if (
+    pending ||
+    v3Outcome === null ||
+    (plan.status !== "quote" && plan.status !== "quote-exact-out")
+  ) {
     state = LOADING;
   } else if (restoring) {
     // 복원 중에는 0x를 요청하지 않는다(DoD-30). 0x를 기다리지 않고 V3 결과만으로 정하며 0x 상태는 없다(EC-28).
@@ -351,12 +420,20 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
         connected && ercIn && v3Allowance.allowance !== null && zeroExAllowance.allowance !== null
           ? { v3: v3Allowance.allowance, zeroEx: zeroExAllowance.allowance }
           : null;
-      const combined = combineRouteOutcomes({
-        v3: v3Outcome,
-        zeroEx: zeroExOutcome,
-        amountInRaw: plan.request.amountIn,
-        allowances,
-      });
+      const combined =
+        plan.status === "quote-exact-out"
+          ? combineExactOutputRouteOutcomes({
+              v3: v3Outcome,
+              zeroEx: zeroExOutcome,
+              slippageBps,
+              allowances,
+            })
+          : combineRouteOutcomes({
+              v3: v3Outcome,
+              zeroEx: zeroExOutcome,
+              amountInRaw: plan.request.amountIn,
+              allowances,
+            });
       if (combined.status === "no-route") {
         state = NO_ROUTE;
       } else if (combined.status === "error") {
@@ -464,16 +541,49 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
     [v3AllowanceStatus, v3AllowanceValue, zeroExAllowanceStatus, zeroExAllowanceValue],
   );
 
+  // ─── 지정 방향과 방향별 실효 금액(exact-output §4.3) ───
+  // 견적으로 채우는 값은 저장하지 않고 이번 렌더의 견적 상태에서 파생한다. 방향이 바뀌면 이전 방향 값이 남지 않는다(EC-02).
+  let tradeAmountInRaw: bigint | null;
+  let tradeAmountOutRaw: bigint | null;
+  let amountInMaximum: bigint | null = null;
+  if (tradeType === "exact-out") {
+    tradeAmountOutRaw = amountOutRaw;
+    if (state.status === "success") {
+      tradeAmountInRaw = state.quote.amountIn ?? null;
+      amountInMaximum = getExactOutputAmountInMaximum(state.quote, slippageBps);
+    } else if (state.status === "wrap") {
+      tradeAmountInRaw = state.amountOut;
+    } else {
+      tradeAmountInRaw = null;
+    }
+  } else {
+    tradeAmountInRaw = amountInRaw;
+    if (state.status === "success") tradeAmountOutRaw = state.quote.amountOut;
+    else if (state.status === "wrap") tradeAmountOutRaw = state.amountOut;
+    else tradeAmountOutRaw = null;
+  }
+  const tradeQuote = useMemo<SwapTradeQuoteInfo>(
+    () => ({
+      tradeType,
+      amountInRaw: tradeAmountInRaw,
+      amountOutRaw: tradeAmountOutRaw,
+      amountInMaximum,
+    }),
+    [tradeType, tradeAmountInRaw, tradeAmountOutRaw, amountInMaximum],
+  );
+
   // 상태 값은 상수, 메모한 객체, 쿼리 결과 객체라 입력·결과가 같으면 같은 참조다.
   return (
     <SwapQuoteContext.Provider value={state}>
-      <SwapRouteContext.Provider value={routeInfo}>
-        <RouteAllowanceContext.Provider value={allowances}>
-          <RouteComparisonContext.Provider value={comparison}>
-            {children}
-          </RouteComparisonContext.Provider>
-        </RouteAllowanceContext.Provider>
-      </SwapRouteContext.Provider>
+      <SwapTradeQuoteContext.Provider value={tradeQuote}>
+        <SwapRouteContext.Provider value={routeInfo}>
+          <RouteAllowanceContext.Provider value={allowances}>
+            <RouteComparisonContext.Provider value={comparison}>
+              {children}
+            </RouteComparisonContext.Provider>
+          </RouteAllowanceContext.Provider>
+        </SwapRouteContext.Provider>
+      </SwapTradeQuoteContext.Provider>
     </SwapQuoteContext.Provider>
   );
 }
@@ -482,6 +592,13 @@ export function SwapQuoteProvider({ children }: { children: ReactNode }) {
 export function useSwapQuote(): SwapQuoteState {
   const value = useContext(SwapQuoteContext);
   if (!value) throw new Error("useSwapQuote must be used within SwapQuoteProvider");
+  return value;
+}
+
+// 지정 방향과 방향별 실효 금액(exact-output §4.3). `amountInMaximum`은 `exact-out` 견적 `success`일 때만 값이 있다.
+export function useSwapTradeQuote(): SwapTradeQuoteInfo {
+  const value = useContext(SwapTradeQuoteContext);
+  if (!value) throw new Error("useSwapTradeQuote must be used within SwapQuoteProvider");
   return value;
 }
 

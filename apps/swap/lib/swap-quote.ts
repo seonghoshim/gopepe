@@ -31,6 +31,8 @@ export type V3SwapQuote = {
   fee: FeeTier;
   // bps 단위. 정수로 제한하지 않고, 반올림 오차로 음수일 수 있다.
   priceImpactBps: number;
+  // `exact-out` 견적의 예상 보낼 양(QuoterV2 `quoteExactOutputSingle`의 `amountIn`). `exact-in`이면 없다.
+  amountIn?: bigint;
 };
 
 // 0x `route.fills` 한 항목. `proportionBps`는 0x 응답의 문자열 그대로다.
@@ -71,6 +73,10 @@ export type ZeroExSwapQuote = {
   // bps 단위. 단가가 없거나 보내는 USD가 0이면 `null`(알 수 없음, EC-16·27)이다.
   priceImpactBps: number | null;
   fee?: undefined;
+  // `exact-out` 견적의 0x `sellAmount`(예상 보낼 양). `exact-in`이면 없다(exact-output 스펙 §4.2).
+  amountIn?: bigint;
+  // `exact-out` 견적의 0x `maxSellAmount`(최대 지불량). `exact-in`이면 없다(exact-output 스펙 §4.2).
+  amountInMaximum?: bigint;
 };
 
 export type SwapQuote = V3SwapQuote | ZeroExSwapQuote;
@@ -202,6 +208,26 @@ export type SwapQuotePlan =
   | { status: "wrap"; amountOut: bigint }
   | { status: "quote"; request: SwapQuoteRequest };
 
+// 금액을 지정한 방향(exact-output 스펙 AC-002). `exact-in`은 보내는 금액, `exact-out`은 받는 금액을 지정한다.
+export type TradeType = "exact-in" | "exact-out";
+
+// 받는 금액 지정 V3 견적 요청(exact-output 스펙 AC-008).
+export type ExactOutputQuoteRequest = {
+  chainId: SupportedChainId;
+  // WETH 치환 후 주소.
+  tokenIn: Address;
+  tokenOut: Address;
+  // 지정 받는 금액(`amountOutRaw`).
+  amountOut: bigint;
+  zeroForOne: boolean;
+};
+
+// 방향별 견적 판정 결과. `exact-in`은 `SwapQuotePlan` 그대로이고,
+// `exact-out`의 `wrap`은 `amountOut`이 지정 받는 금액이다(exact-output 스펙 AC-018·026).
+export type TradeQuotePlan =
+  | SwapQuotePlan
+  | { status: "quote-exact-out"; request: ExactOutputQuoteRequest };
+
 export type SwapQuotePlanParams = {
   chainId: SupportedChainId;
   tokenIn: Token | null;
@@ -241,6 +267,56 @@ export function planSwapQuote({
       tokenIn: quoteTokens.tokenIn,
       tokenOut: quoteTokens.tokenOut,
       amountIn: amountInRaw,
+      zeroForOne: isZeroForOne(quoteTokens.tokenIn, quoteTokens.tokenOut),
+    },
+  };
+}
+
+export type TradeQuotePlanParams = {
+  chainId: SupportedChainId;
+  tokenIn: Token | null;
+  tokenOut: Token | null;
+  tradeType: TradeType;
+  // 보내는 칸 금액. `exact-in`일 때만 쓴다.
+  amountInRaw: bigint | null;
+  // 지정 받는 금액. `exact-out`일 때만 쓴다. 빈 값·`.`이면 `null`.
+  amountOutRaw: bigint | null;
+};
+
+/**
+ * 방향별로 RPC 없이 정할 수 있는 견적 상태를 판정한다.
+ * `exact-in`이면 `planSwapQuote`에 그대로 위임한다(AC-028).
+ * `exact-out`이면 토큰 미선택 또는 지정 받는 금액이 비었거나 0일 때 `idle`(AC-018),
+ * ETH ↔ WETH이면 `amountOut`이 지정 받는 금액인 `wrap`(AC-026),
+ * 그 밖에는 WETH로 치환한 주소와 방향으로 받는 금액 지정 견적을 요청하는 `quote-exact-out`이다(AC-008).
+ */
+export function planTradeQuote({
+  chainId,
+  tokenIn,
+  tokenOut,
+  tradeType,
+  amountInRaw,
+  amountOutRaw,
+}: TradeQuotePlanParams): TradeQuotePlan {
+  if (tradeType === "exact-in") {
+    return planSwapQuote({ chainId, tokenIn, tokenOut, amountInRaw });
+  }
+
+  if (tokenIn === null || tokenOut === null || amountOutRaw === null || amountOutRaw <= 0n) {
+    return { status: "idle" };
+  }
+  if (isEthWethPair({ chainId, tokenIn, tokenOut })) {
+    return { status: "wrap", amountOut: amountOutRaw };
+  }
+
+  const quoteTokens = resolveQuoteTokens({ chainId, tokenIn, tokenOut });
+  return {
+    status: "quote-exact-out",
+    request: {
+      chainId,
+      tokenIn: quoteTokens.tokenIn,
+      tokenOut: quoteTokens.tokenOut,
+      amountOut: amountOutRaw,
       zeroForOne: isZeroForOne(quoteTokens.tokenIn, quoteTokens.tokenOut),
     },
   };
@@ -298,6 +374,51 @@ export function selectFeeTier({
     if (isLiquidityExhausted(zeroForOne, result.sqrtPriceX96After)) continue;
     if (selected === null || result.amountOut > selected.amountOut) {
       selected = { fee, amountOut: result.amountOut };
+    }
+  }
+
+  return selected;
+}
+
+// 티어 하나의 QuoterV2 `quoteExactOutputSingle` 하위 호출 결과(exact-output 스펙 AC-008).
+// `amountIn`은 지정 받는 금액을 받기 위해 보낼 양이다. 지정량을 채우지 못하면 revert한다.
+export type ExactOutputFeeTierQuoteResult =
+  | { status: "revert" }
+  | { status: "ok"; amountIn: bigint; sqrtPriceX96After: bigint };
+
+export type ExactOutputFeeTierQuoteResults = Readonly<
+  Record<FeeTier, ExactOutputFeeTierQuoteResult>
+>;
+
+export type SelectExactOutputFeeTierParams = {
+  // WETH 치환 후 주소. 방향(zeroForOne)을 정한다.
+  tokenIn: Address;
+  tokenOut: Address;
+  quotes: ExactOutputFeeTierQuoteResults;
+};
+
+export type SelectedExactOutputFeeTier = { fee: FeeTier; amountIn: bigint };
+
+/**
+ * revert, `amountIn` ≤ 0, 유동성 소진 티어를 빼고 `amountIn`(예상 보낼 양)이 가장 작은 티어를 고른다(AC-008).
+ * `amountIn`이 같으면 수수료가 가장 낮은 티어다. 남은 후보가 없으면 `null`(`no-route`, EC-01)이다.
+ */
+export function selectExactOutputFeeTier({
+  tokenIn,
+  tokenOut,
+  quotes,
+}: SelectExactOutputFeeTierParams): SelectedExactOutputFeeTier | null {
+  const zeroForOne = isZeroForOne(tokenIn, tokenOut);
+  let selected: SelectedExactOutputFeeTier | null = null;
+
+  // FEE_TIERS는 낮은 수수료 순이라, 더 작은 보낼 양일 때만 바꾸면 동률에서 낮은 수수료가 남는다.
+  for (const fee of FEE_TIERS) {
+    const result = quotes[fee];
+    if (result.status !== "ok") continue;
+    if (result.amountIn <= 0n) continue;
+    if (isLiquidityExhausted(zeroForOne, result.sqrtPriceX96After)) continue;
+    if (selected === null || result.amountIn < selected.amountIn) {
+      selected = { fee, amountIn: result.amountIn };
     }
   }
 
@@ -402,6 +523,55 @@ export function buildSwapQuote({
         amountIn,
         amountOut: selected.amountOut,
       }),
+    },
+  };
+}
+
+export type BuildExactOutputSwapQuoteParams = {
+  // WETH 치환 후 주소.
+  tokenIn: Address;
+  tokenOut: Address;
+  // 지정 받는 금액.
+  amountOut: bigint;
+  quotes: ExactOutputFeeTierQuoteResults;
+  slot0: PoolSlot0Results;
+};
+
+/**
+ * 받는 금액 지정 티어별 견적과 slot0 결과로 견적을 만든다. 후보가 없으면 `no-route`다(AC-008, EC-01).
+ * 결과 quote의 `amountOut`은 지정 받는 금액, `amountIn`은 고른 티어의 예상 보낼 양이다.
+ * 가격 영향은 예상 보낼 양을 보내는 금액으로 보고 고른 티어 풀의 slot0으로 계산한다(AC-016).
+ * 고른 티어의 slot0 읽기가 실패했으면 throw한다(견적 상태 `error`, F3 EC-16).
+ */
+export function buildExactOutputSwapQuote({
+  tokenIn,
+  tokenOut,
+  amountOut,
+  quotes,
+  slot0,
+}: BuildExactOutputSwapQuoteParams): SwapQuoteResult {
+  const selected = selectExactOutputFeeTier({ tokenIn, tokenOut, quotes });
+  if (selected === null) return { status: "no-route", quote: null };
+
+  const selectedSlot0 = slot0[selected.fee];
+  if (selectedSlot0.status !== "ok") {
+    throw new Error(`고른 수수료 티어 ${selected.fee} 풀의 slot0을 읽지 못했습니다.`);
+  }
+
+  return {
+    status: "success",
+    quote: {
+      amountOut,
+      fee: selected.fee,
+      priceImpactBps: calculatePriceImpactBps({
+        tokenIn,
+        tokenOut,
+        sqrtPriceX96: selectedSlot0.sqrtPriceX96,
+        fee: selected.fee,
+        amountIn: selected.amountIn,
+        amountOut,
+      }),
+      amountIn: selected.amountIn,
     },
   };
 }

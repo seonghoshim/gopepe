@@ -26,6 +26,15 @@ export function getAmountOutMinimum(amountOut: bigint, slippageBps: SlippageBps)
 }
 
 /**
+ * 최대 지불량. `ceil(amountIn * (10000n + bps) / 10000n)`이며 나누어떨어지지 않으면 올린다(exact-output 스펙 AC-013).
+ * `exact-out` V3 경로의 `amountInMaximum`이다.
+ */
+export function getAmountInMaximum(amountIn: bigint, slippageBps: SlippageBps): bigint {
+  const numerator = amountIn * (BPS_DENOMINATOR + BigInt(slippageBps));
+  return (numerator + BPS_DENOMINATOR - 1n) / BPS_DENOMINATOR;
+}
+
+/**
  * 슬리피지 허용치 표기 문자열. 소수 1자리 고정 퍼센트다(10 → `0.1%`, 50 → `0.5%`, 100 → `1.0%`, DoD-16).
  */
 export function formatSlippageBps(slippageBps: SlippageBps): string {

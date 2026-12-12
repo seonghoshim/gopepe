@@ -1,7 +1,7 @@
 # 스펙: slippage (슬리피지 허용치·최소 수령량)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-15
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -60,7 +60,7 @@
 - DoD-21: 견적이 `loading`이어도 슬리피지 허용치 행은 스켈레톤 없이 값을 표시한다 — 검증: 통합 테스트 [사용자 결정]
 - DoD-22: 견적 정보 영역의 렌더링 여부는 F3(`docs/specs/quote.md` §4.3)과 같다. 최소 수령량과 슬리피지 허용치 행도 그 영역 안에 있다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-23: 슬리피지를 바꾸면 새 견적 RPC 요청 없이 `data-amount-out-minimum-raw`가 새 값으로 바뀐다 — 검증: 통합 테스트 (RPC fetch 스텁 요청 수 확인) [사용자 결정]
-- DoD-24: `useAmountOutMinimum()`은 견적이 `success`일 때 `getAmountOutMinimum(quote.amountOut, slippageBps)`를 돌려준다 — 검증: 통합 테스트 [제안 후 승인]
+- DoD-24: `useAmountOutMinimum()`은 견적이 `success`일 때 `getAmountOutMinimum(quote.amountOut, slippageBps)`를 돌려준다 — 검증: 통합 테스트 [제안 후 승인] → exact-output AC-013으로 한정: `exact-in`에만 적용하고 `exact-out`은 `useAmountOutMinimum()`이 `null`이고 최대 지불량을 보호 기준으로 표시한다
 - DoD-25: `useAmountOutMinimum()`은 견적이 `idle`, `loading`, `no-route`, `error`이면 `null`을 돌려준다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-26: Ethereum 포크 고정 블록에서 실제 견적 후 `1.0%`를 고르면 `data-amount-out-minimum-raw`가 화면의 `data-amount-out-raw × 9900 / 10000`(내림)과 같다 — 검증: E2E (anvil 포크 + mock 커넥터) [사용자 결정]
 - DoD-27: Base 메인넷에서 ETH→USDC 견적의 최소 수령량과 슬리피지 행이 표시되고 프리셋 변경이 반영된다 — 검증: 수동 1회, 결과 기록 [사용자 결정]

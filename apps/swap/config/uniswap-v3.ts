@@ -20,7 +20,8 @@ export const MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342n
 export const SQRT_PRICE_LIMIT_ZERO_FOR_ONE = MIN_SQRT_RATIO + 1n;
 export const SQRT_PRICE_LIMIT_ONE_FOR_ZERO = MAX_SQRT_RATIO - 1n;
 
-// QuoterV2 `quoteExactInputSingle`. 출처: Uniswap v3-periphery `IQuoterV2`
+// QuoterV2 `quoteExactInputSingle`, `quoteExactOutputSingle`. 출처: Uniswap v3-periphery `IQuoterV2`
+// https://github.com/Uniswap/v3-periphery/blob/main/contracts/interfaces/IQuoterV2.sol
 export const quoterV2Abi = [
   {
     type: "function",
@@ -47,6 +48,31 @@ export const quoterV2Abi = [
       { name: "gasEstimate", type: "uint256", internalType: "uint256" },
     ],
   },
+  {
+    type: "function",
+    name: "quoteExactOutputSingle",
+    stateMutability: "nonpayable",
+    inputs: [
+      {
+        name: "params",
+        type: "tuple",
+        internalType: "struct IQuoterV2.QuoteExactOutputSingleParams",
+        components: [
+          { name: "tokenIn", type: "address", internalType: "address" },
+          { name: "tokenOut", type: "address", internalType: "address" },
+          { name: "amount", type: "uint256", internalType: "uint256" },
+          { name: "fee", type: "uint24", internalType: "uint24" },
+          { name: "sqrtPriceLimitX96", type: "uint160", internalType: "uint160" },
+        ],
+      },
+    ],
+    outputs: [
+      { name: "amountIn", type: "uint256", internalType: "uint256" },
+      { name: "sqrtPriceX96After", type: "uint160", internalType: "uint160" },
+      { name: "initializedTicksCrossed", type: "uint32", internalType: "uint32" },
+      { name: "gasEstimate", type: "uint256", internalType: "uint256" },
+    ],
+  },
 ] as const;
 
 // UniswapV3Pool `slot0`. 출처: Uniswap v3-core `IUniswapV3PoolState`
@@ -68,7 +94,8 @@ export const uniswapV3PoolAbi = [
   },
 ] as const;
 
-// SwapRouter02 `exactInputSingle`, deadline을 받는 `multicall` 오버로드, recipient를 받는 `unwrapWETH9` 오버로드.
+// SwapRouter02 `exactInputSingle`, `exactOutputSingle`, deadline을 받는 `multicall` 오버로드,
+// recipient를 받는 `unwrapWETH9` 오버로드, `refundETH`.
 // 출처: Uniswap swap-router-contracts `IV3SwapRouter`, `IMulticallExtended`, v3-periphery `IPeripheryPayments`
 // https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IV3SwapRouter.sol
 // https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IMulticallExtended.sol
@@ -98,6 +125,28 @@ export const swapRouter02Abi = [
   },
   {
     type: "function",
+    name: "exactOutputSingle",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "params",
+        type: "tuple",
+        internalType: "struct IV3SwapRouter.ExactOutputSingleParams",
+        components: [
+          { name: "tokenIn", type: "address", internalType: "address" },
+          { name: "tokenOut", type: "address", internalType: "address" },
+          { name: "fee", type: "uint24", internalType: "uint24" },
+          { name: "recipient", type: "address", internalType: "address" },
+          { name: "amountOut", type: "uint256", internalType: "uint256" },
+          { name: "amountInMaximum", type: "uint256", internalType: "uint256" },
+          { name: "sqrtPriceLimitX96", type: "uint160", internalType: "uint160" },
+        ],
+      },
+    ],
+    outputs: [{ name: "amountIn", type: "uint256", internalType: "uint256" }],
+  },
+  {
+    type: "function",
     name: "multicall",
     stateMutability: "payable",
     inputs: [
@@ -114,6 +163,13 @@ export const swapRouter02Abi = [
       { name: "amountMinimum", type: "uint256", internalType: "uint256" },
       { name: "recipient", type: "address", internalType: "address" },
     ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "refundETH",
+    stateMutability: "payable",
+    inputs: [],
     outputs: [],
   },
 ] as const;

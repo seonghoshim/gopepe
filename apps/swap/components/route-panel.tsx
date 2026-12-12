@@ -13,7 +13,7 @@ import {
   formatProportionBps,
 } from "@/lib/route-panel";
 import { type SlippageBps, formatSlippageBps } from "@/lib/slippage";
-import { type SwapQuote, isZeroExSwapQuote } from "@/lib/swap-quote";
+import { type SwapQuote, type TradeType, isZeroExSwapQuote } from "@/lib/swap-quote";
 import type { RouteSource } from "@/lib/swap-route";
 import { formatTokenAmount } from "@/lib/token-amount";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,7 @@ import {
   useRouteComparison,
   useSwapQuote,
   useSwapRoute,
+  useSwapTradeQuote,
 } from "@/providers/swap-quote-provider";
 
 const TITLE_ID = "route-panel-title";
@@ -47,9 +48,10 @@ const UNAVAILABLE_TEXT: Record<UnavailableReason, string> = {
 
 type PanelToken = Pick<Token, "address" | "symbol" | "decimals">;
 
-// 다른 경로 영역의 내용. 그림과 수령량, 견적 없음 안내, 새 0x 응답 대기 중 하나다.
+// 다른 경로 영역의 내용. 그림과 금액, 견적 없음 안내, 새 0x 응답 대기 중 하나다.
+// `amount`는 `exact-in`이면 예상 수령량, `exact-out`이면 예상 보낼 양(exact-output AC-015)이고, 없으면 `null`이다.
 type AlternativeRoute =
-  | { kind: "ready"; view: RouteView; amountOut: bigint }
+  | { kind: "ready"; view: RouteView; amount: bigint | null }
   | { kind: "unavailable"; source: RouteSource; reason: UnavailableReason }
   | { kind: "loading"; source: RouteSource };
 
@@ -77,10 +79,19 @@ function buildSelectedView(
     : buildV3RouteView({ quote, tokenIn, tokenOut });
 }
 
+// 다른 경로 영역에 표시할 금액. `exact-out`이면 그 경로의 예상 보낼 양이다(exact-output AC-015).
+function getAlternativeAmount(
+  quote: { amountOut: bigint; amountIn?: bigint },
+  tradeType: TradeType,
+): bigint | null {
+  return tradeType === "exact-out" ? (quote.amountIn ?? null) : quote.amountOut;
+}
+
 /**
  * 선택하지 않은 경로(AC-015·016·019, EC-02·05·07). 지갑 복원 중이면 `null`이다.
  */
 function getAlternative(
+  tradeType: TradeType,
   selected: RouteSource,
   comparison: NonNullable<RouteComparison>,
   tokenIn: PanelToken,
@@ -93,7 +104,7 @@ function getAlternative(
     return {
       kind: "ready",
       view: buildV3RouteView({ quote: v3.quote, tokenIn, tokenOut }),
-      amountOut: v3.quote.amountOut,
+      amount: getAlternativeAmount(v3.quote, tradeType),
     };
   }
   const { zeroEx } = comparison;
@@ -103,7 +114,7 @@ function getAlternative(
   return {
     kind: "ready",
     view: buildZeroExRouteView({ quote: zeroEx.quote, tokenIn, tokenOut, weth }),
-    amountOut: zeroEx.quote.amountOut,
+    amount: getAlternativeAmount(zeroEx.quote, tradeType),
   };
 }
 
@@ -209,24 +220,34 @@ function RouteArea({
 
 function AlternativeArea({
   alternative,
+  tradeType,
+  tokenIn,
   tokenOut,
 }: {
   alternative: AlternativeRoute;
+  tradeType: TradeType;
+  tokenIn: PanelToken;
   tokenOut: PanelToken;
 }) {
   if (alternative.kind === "ready") {
+    // `exact-out`이면 예상 보낼 양을 보내는 토큰 단위로 표시한다(exact-output AC-015).
+    const amountToken = tradeType === "exact-out" ? tokenIn : tokenOut;
     return (
       <RouteArea area="alternative" view={alternative.view}>
-        <p
-          data-testid="route-panel-amount"
-          data-amount-raw={alternative.amountOut.toString()}
-          className="flex items-center justify-between gap-3 text-sm"
-        >
-          <span className="text-muted-foreground">예상 수령량</span>
-          <span className="font-mono tabular-nums">
-            {`${formatTokenAmount(alternative.amountOut, tokenOut.decimals)} ${tokenOut.symbol}`}
-          </span>
-        </p>
+        {alternative.amount !== null ? (
+          <p
+            data-testid="route-panel-amount"
+            data-amount-raw={alternative.amount.toString()}
+            className="flex items-center justify-between gap-3 text-sm"
+          >
+            <span className="text-muted-foreground">
+              {tradeType === "exact-out" ? "예상 보낼 양" : "예상 수령량"}
+            </span>
+            <span className="font-mono tabular-nums">
+              {`${formatTokenAmount(alternative.amount, amountToken.decimals)} ${amountToken.symbol}`}
+            </span>
+          </p>
+        ) : null}
       </RouteArea>
     );
   }
@@ -260,11 +281,20 @@ function AlternativeArea({
 
 type PanelState = "loading" | "ready" | "no-route";
 
-function PanelFrame({ state, children }: { state: PanelState; children: ReactNode }) {
+function PanelFrame({
+  state,
+  tradeType,
+  children,
+}: {
+  state: PanelState;
+  tradeType: TradeType;
+  children: ReactNode;
+}) {
   return (
     <aside
       data-testid="route-panel"
       data-state={state}
+      data-trade-type={tradeType}
       aria-labelledby={TITLE_ID}
       aria-busy={state === "loading" || undefined}
       className="flex w-full flex-col gap-5 rounded-lg border border-border bg-card p-5 sm:p-6"
@@ -325,12 +355,14 @@ export function RoutePanel() {
   const route = useSwapRoute();
   const comparison = useRouteComparison();
   const { slippageBps } = useSlippage();
+  // 지정 방향(exact-output AC-015). `route-panel[data-trade-type]`으로 모든 상태에 드러낸다.
+  const { tradeType } = useSwapTradeQuote();
 
   if (tokenIn === null || tokenOut === null) return null;
 
   if (status === "no-route") {
     return (
-      <PanelFrame state="no-route">
+      <PanelFrame state="no-route" tradeType={tradeType}>
         <PanelHeader tokenIn={tokenIn} tokenOut={tokenOut} slippageBps={slippageBps} />
         <p className="text-sm text-muted-foreground">경로 없음</p>
       </PanelFrame>
@@ -341,7 +373,7 @@ export function RoutePanel() {
 
   if (status === "loading" || quote === null || route === null || comparison === null) {
     return (
-      <PanelFrame state="loading">
+      <PanelFrame state="loading" tradeType={tradeType}>
         <div className="flex flex-col gap-3">
           <PanelSkeleton className="w-40" />
           <PanelSkeleton className="h-3.5 w-28" />
@@ -357,15 +389,20 @@ export function RoutePanel() {
 
   const weth = CONTRACTS_BY_CHAIN[chainId].weth;
   const selectedView = buildSelectedView(quote, tokenIn, tokenOut, weth);
-  const alternative = getAlternative(route.source, comparison, tokenIn, tokenOut, weth);
+  const alternative = getAlternative(tradeType, route.source, comparison, tokenIn, tokenOut, weth);
 
   return (
-    <PanelFrame state="ready">
+    <PanelFrame state="ready" tradeType={tradeType}>
       <PanelHeader tokenIn={tokenIn} tokenOut={tokenOut} slippageBps={slippageBps} />
       <RouteArea area="selected" view={selectedView} />
       {alternative !== null ? (
         <div className="border-t border-border pt-5">
-          <AlternativeArea alternative={alternative} tokenOut={tokenOut} />
+          <AlternativeArea
+            alternative={alternative}
+            tradeType={tradeType}
+            tokenIn={tokenIn}
+            tokenOut={tokenOut}
+          />
         </div>
       ) : null}
     </PanelFrame>

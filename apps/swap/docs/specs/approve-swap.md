@@ -1,7 +1,7 @@
 # 스펙: approve-swap (allowance 확인·approve → swap)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-17
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -43,10 +43,10 @@
 - DoD-5: 주 버튼 상태는 위에서부터 먼저 해당하는 것으로 정한다: `restoring` → `disconnected` → `awaiting-signature` → `approving` → `swapping` → `select-token` → `enter-amount` → `insufficient-balance` → `quoting` → `no-route` → `quote-error` → `quote-ready` → `price-impact-too-high` → `amount-too-small` → `allowance-error` → `checking-allowance` → `approve-required` → `swap-ready` — 검증: 단위 테스트 [제안 후 승인]
 - DoD-6: 견적이 `success`이고 보내는 토큰이나 받는 토큰이 ETH이면 주 버튼은 `quote-ready`이고 비활성이다 — 검증: 통합 테스트 [사용자 결정]
 - DoD-7: ERC-20↔ERC-20 페어(WETH 포함)에서 견적이 `success`이고 가격 영향이 `error` 등급이면 주 버튼은 `price-impact-too-high`이고 비활성이다 — 검증: 통합 테스트 [사용자 결정]
-- DoD-8: ERC-20↔ERC-20 페어에서 견적이 `success`이고 `useAmountOutMinimum()`이 `0n`이면 주 버튼은 `amount-too-small`이고 비활성이다 — 검증: 통합 테스트 [사용자 결정]
+- DoD-8: ERC-20↔ERC-20 페어에서 견적이 `success`이고 `useAmountOutMinimum()`이 `0n`이면 주 버튼은 `amount-too-small`이고 비활성이다 — 검증: 통합 테스트 [사용자 결정] → exact-output AC-013으로 한정: `exact-in`에만 적용하고 `exact-out`은 `amount-too-small`을 판정하지 않는다. 지정 받는 금액이 0보다 크고(AC-018) 보호 기준이 최대 지불량이기 때문이다
 - DoD-9: ERC-20↔ERC-20 페어에서 견적이 `success`이고 현재 키(계정·체인·보내는 토큰)의 성공 값 없이 allowance를 읽는 중이면 주 버튼은 `checking-allowance`이고 비활성이다 — 검증: 통합 테스트 [제안 후 승인]
-- DoD-10: ERC-20↔ERC-20 페어에서 견적이 `success`이고 allowance가 `amountInRaw`보다 작으면 주 버튼은 `approve-required`이고 활성이다 — 검증: 통합 테스트 [사용자 결정]
-- DoD-11: ERC-20↔ERC-20 페어에서 견적이 `success`이고 allowance가 `amountInRaw` 이상이면 주 버튼은 `swap-ready`이고 활성이다 — 검증: 통합 테스트 [사용자 결정]
+- DoD-10: ERC-20↔ERC-20 페어에서 견적이 `success`이고 allowance가 `amountInRaw`보다 작으면 주 버튼은 `approve-required`이고 활성이다 — 검증: 통합 테스트 [사용자 결정] → exact-output AC-020으로 한정: `exact-in`에만 적용하고 `exact-out`은 allowance 비교 금액이 최대 지불량이다
+- DoD-11: ERC-20↔ERC-20 페어에서 견적이 `success`이고 allowance가 `amountInRaw` 이상이면 주 버튼은 `swap-ready`이고 활성이다 — 검증: 통합 테스트 [사용자 결정] → exact-output AC-020으로 한정: `exact-in`에만 적용하고 `exact-out`은 allowance 비교 금액이 최대 지불량이다
 - DoD-12: 보내는 토큰이 ETH이거나 지갑이 연결되지 않았으면 `useTokenAllowance().status`는 `idle`이고 allowance 읽기 요청을 보내지 않는다 — 검증: 통합 테스트 [제안 후 승인]
 
 ### 3.3 approve
@@ -132,11 +132,11 @@
 
 ### 5.3 allowance
 
-- EC-12: allowance 초기화 대상 토큰에서 0 < allowance < `amountInRaw`이면 `approve-required` 클릭이 `approve(swapRouter02, 0)`을 보낸다 — 검증: 통합 테스트, 통합 테스트 (anvil 포크, Ethereum USDT) [사용자 결정]
+- EC-12: allowance 초기화 대상 토큰에서 0 < allowance < `amountInRaw`이면 `approve-required` 클릭이 `approve(swapRouter02, 0)`을 보낸다 — 검증: 통합 테스트, 통합 테스트 (anvil 포크, Ethereum USDT) [사용자 결정] → exact-output AC-020으로 한정: `exact-in`에만 적용하고 `exact-out`은 `amountInRaw` 대신 최대 지불량과 비교한다
 - EC-13: EC-12의 `approve(0)` 영수증이 성공하면 주 버튼이 다시 `approve-required`가 되고, 다음 클릭이 `approve(swapRouter02, maxUint256)`을 보낸다 — 검증: 통합 테스트 [사용자 결정]
 - EC-14: allowance 읽기가 실패하고 현재 키에 성공 값이 없으면 주 버튼은 `allowance-error`이고 비활성이다 — 검증: 통합 테스트 [사용자 결정]
 - EC-15: allowance는 연결 계정·선택 체인·보내는 토큰이 바뀔 때, approve·swap 트랜잭션이 끝난 뒤, 창 포커스가 돌아올 때만 다시 읽는다 — 검증: 통합 테스트 [사용자 결정]
-- EC-16: 지갑에 SwapRouter02에 대한 기존 allowance가 `amountInRaw` 이상 있으면 approve 없이 `swap-ready`다 — 검증: 통합 테스트 [사용자 결정]
+- EC-16: 지갑에 SwapRouter02에 대한 기존 allowance가 `amountInRaw` 이상 있으면 approve 없이 `swap-ready`다 — 검증: 통합 테스트 [사용자 결정] → exact-output AC-020으로 한정: `exact-in`에만 적용하고 `exact-out`은 `amountInRaw` 대신 최대 지불량과 비교한다
 - EC-17: 현재 키에 성공 값이 있는 상태에서 allowance를 다시 읽는 중이거나 다시 읽기가 실패하면 `useTokenAllowance()`는 `success`와 이전 값을 유지한다 — 검증: 통합 테스트 [사용자 결정]
 
 ### 5.4 실행 함수 호출

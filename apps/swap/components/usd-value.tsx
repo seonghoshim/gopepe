@@ -59,7 +59,8 @@ export function UsdValue({
   price,
 }: {
   side: SwapSide;
-  // 보내는 칸은 `amountInRaw`, 받는 칸은 견적 `success`·`wrap`의 `amountOut`. 그 밖에는 `null`.
+  // `exact-in`: 보내는 칸은 `amountInRaw`, 받는 칸은 견적 `success`·`wrap`의 `amountOut`. 그 밖에는 `null`.
+  // `exact-out`: 보내는 칸은 예상 보낼 양, 받는 칸은 지정 받는 금액이다(exact-output AC-017).
   amountRaw: bigint | null;
   price: TokenUsdPriceState;
 }) {
@@ -86,7 +87,7 @@ export function UsdValue({
 }
 
 /**
- * 잔액·수령량 뒤에 ` ($2,969.88)`처럼 괄호로 덧붙이는 USD(F9 스펙 §1.1, F10 스펙 §4.5 개정).
+ * 잔액·수령량·최대 지불량 뒤에 ` ($2,969.88)`처럼 괄호로 덧붙이는 USD(F9 스펙 §1.1, F10 스펙 §4.5 개정).
  * 금액이 0보다 크고 단가가 `success`일 때만 `testId` 요소와 `data-usd-micros`가 있다.
  * 단가 첫 조회 중이면 그 자리에 `usd-skeleton`을 보이고, 그 밖(금액 없음·0, 단가 없음·실패·`idle`)에는 렌더하지 않는다(EC-6, EC-7, EC-8).
  */
@@ -100,7 +101,8 @@ export function InlineUsd({
     | "balance-usd"
     | "token-option-usd"
     | "quote-amount-out-usd"
-    | "quote-amount-out-minimum-usd";
+    | "quote-amount-out-minimum-usd"
+    | "quote-amount-in-maximum-usd";
   amountRaw: bigint | null | undefined;
   price: TokenUsdPriceState;
   className?: string;

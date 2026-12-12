@@ -3,15 +3,17 @@ import type { Address, Hex } from "viem";
 import type { SupportedChainId } from "@/config/chains";
 import type { Token } from "@/config/tokens";
 import type { PrimaryButtonState } from "@/lib/primary-button-state";
-import type { ZeroExTransaction } from "@/lib/swap-quote";
+import type { SwapQuote, ZeroExTransaction } from "@/lib/swap-quote";
 
 import { NETWORK_FEE_WARNING_BPS } from "@/config/network-fee";
 import { isWethToken } from "@/lib/swap-quote";
 import {
   type ApproveAmountParams,
+  type ExactOutputSwapTransactionParams,
   type SwapTransactionParams,
   type WethTransactionParams,
   buildApproveRequest,
+  buildExactOutputSwapTransactionRequest,
   buildSwapTransactionRequest,
   buildUnwrapRequest,
   buildWrapRequest,
@@ -86,6 +88,7 @@ export function getNetworkFeeNote(state: PrimaryButtonState): NetworkFeeNote | n
 export type NetworkFeeTxRequestParams =
   | ({ kind: "approve" } & ApproveAmountParams)
   | ({ kind: "swap" } & SwapTransactionParams)
+  | ({ kind: "swap"; tradeType: "exact-out" } & ExactOutputSwapTransactionParams)
   | ({ kind: "wrap" } & WethTransactionParams)
   | ({ kind: "unwrap" } & WethTransactionParams);
 
@@ -100,6 +103,7 @@ export type NetworkFeeTxRequest = {
  * `eth_estimateGas`로 보낼 `{ to, data, value }`. 주 버튼이 보낼 트랜잭션과 같은 함수로 조립한다(F10 DoD-1~3).
  * - approve: `buildApproveRequest` + `encodeApproveCalldata`. 금액은 `getApproveAmount`라 USDT 초기화 단계는 `approve(0)`이다(EC-14).
  * - swap: `buildSwapTransactionRequest` + `encodeSwapTransactionCalldata`. deadline은 호출한 쪽이 정한다.
+ *   `tradeType: "exact-out"`이면 `buildExactOutputSwapTransactionRequest`다(exact-output 스펙 AC-025).
  * - wrap·unwrap: `buildWrapRequest`·`buildUnwrapRequest` + `encodeWethCalldata`.
  */
 export function buildNetworkFeeTxRequest(params: NetworkFeeTxRequestParams): NetworkFeeTxRequest {
@@ -109,7 +113,10 @@ export function buildNetworkFeeTxRequest(params: NetworkFeeTxRequestParams): Net
       return { to: request.to, data: encodeApproveCalldata(request), value: undefined };
     }
     case "swap": {
-      const request = buildSwapTransactionRequest(params);
+      const request =
+        "tradeType" in params
+          ? buildExactOutputSwapTransactionRequest(params)
+          : buildSwapTransactionRequest(params);
       return {
         to: request.to,
         data: encodeSwapTransactionCalldata(request),
@@ -304,4 +311,38 @@ export function getNetworkFeeValueWei({
   if (kind === "wrap") return amountInRaw;
   if (kind === "swap" && isEthIn) return amountInRaw;
   return 0n;
+}
+
+export type ExactOutputNetworkFeeValueWeiParams = {
+  kind: NetworkFeeKind;
+  // 보내는 토큰이 ETH이면 참.
+  isEthIn: boolean;
+  // 선택 경로 견적. 견적 `success`가 아니면 `null`.
+  quote: SwapQuote | null;
+  // 최대 지불량(`useAmountInMaximum()`, 0x는 `maxSellAmount`). 없으면 `null`.
+  amountInMaximum: bigint | null;
+  // 지정 받는 금액. 없으면 `null`.
+  amountOutRaw: bigint | null;
+};
+
+/**
+ * `exact-out`의 `isEthShortage` `valueWei`. 실제 보낼 트랜잭션의 `value`다(exact-output 스펙 AC-025·029).
+ * - ETH 보내기 swap: V3는 최대 지불량(AC-022), 0x는 `transaction.value`, `transaction`이 없으면(`/price`) `maxSellAmount`
+ * - wrap: 지정 받는 금액(AC-026)
+ * - 그 밖(approve, ERC-20 보내기 swap, unwrap): 0
+ * 값을 모르면 0이다.
+ */
+export function getExactOutputNetworkFeeValueWei({
+  kind,
+  isEthIn,
+  quote,
+  amountInMaximum,
+  amountOutRaw,
+}: ExactOutputNetworkFeeValueWeiParams): bigint {
+  if (kind === "wrap") return amountOutRaw ?? 0n;
+  if (kind !== "swap" || !isEthIn) return 0n;
+  if (quote !== null && quote.source === "0x") {
+    return quote.transaction?.value ?? quote.amountInMaximum ?? amountInMaximum ?? 0n;
+  }
+  return amountInMaximum ?? 0n;
 }

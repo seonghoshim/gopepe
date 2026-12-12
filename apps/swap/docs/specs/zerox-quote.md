@@ -1,7 +1,7 @@
 # 스펙: zerox-quote (0x Swap API 연동)
 
 - 상태: 완료
-- 최종 갱신: 2026-12-07
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -16,7 +16,7 @@
 - 통합자 수수료(`swapFeeBps`·`swapFeeRecipient`) [사용자 결정]
 - DEX 소스 제외 설정(`excludedSources`) [사용자 결정]
 - 0x Gasless API [사용자 결정]
-- 받는 금액 지정(exactOutput). 0x와 V3를 모두 포함한 다음 스펙에서 한다 [사용자 결정]
+- 받는 금액 지정(exactOutput). 0x와 V3를 모두 포함한 다음 스펙에서 한다 [사용자 결정] → exact-output 스펙으로 해소: 0x와 V3의 받는 금액 지정을 exact-output 스펙에서 한다
 - 0x `tokenMetadata`의 전송세 정보 표시와 판정 [제안 후 승인]
 - 실제 0x API를 호출하는 자동 테스트. 실제 0x 호환성은 배포 후 수동으로 확인한다 [사용자 결정]
 
@@ -25,14 +25,14 @@
 ### 3.1 견적과 경로 선택
 
 - DoD-1: 지갑이 연결되어 있으면 V3 견적과 0x `/quote`(`taker` = 연결 계정)를 함께 요청한다 — 검증: 통합 테스트 (0x fetch stub, 요청 기록) [사용자 결정]
-- DoD-2: 두 견적이 모두 성공하면 수령량(V3 `amountOut`, 0x `buyAmount`)이 많은 쪽을 선택 경로로 한다. 같으면 V3다. §5.3의 승인 경로 우대가 이 규칙보다 먼저다 — 검증: 단위 테스트 (선택 함수) [사용자 결정]
+- DoD-2: 두 견적이 모두 성공하면 수령량(V3 `amountOut`, 0x `buyAmount`)이 많은 쪽을 선택 경로로 한다. 같으면 V3다. §5.3의 승인 경로 우대가 이 규칙보다 먼저다 — 검증: 단위 테스트 (선택 함수) [사용자 결정] → exact-output AC-010으로 한정: `exact-in`에만 적용하고 `exact-out`은 예상 보낼 양이 적은 쪽을 고르고, 같으면 V3다
 - DoD-3: V3가 `no-route`이고 0x가 성공하면 0x 경로로 스왑한다 — 검증: E2E (고정 응답 + 포크 가짜 실행기) [사용자 결정]
 - DoD-4: 미연결이면 0x `/price`로 견적을 표시하고 `/quote`를 요청하지 않는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 - DoD-5: 0x 견적도 V3와 같이 15초마다 다시 요청한다 — 검증: 통합 테스트 (가짜 타이머) [제안 후 승인]
 - DoD-6: 브라우저 탭이 숨겨진 동안에는 0x 주기 요청을 하지 않는다 — 검증: 통합 테스트 (visibility stub, 가짜 타이머) [제안 후 승인]
 - DoD-7: ETH ↔ WETH는 지금처럼 견적 없이 `wrap`이고 0x를 요청하지 않는다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 - DoD-8: 0x 요청의 `slippagePpm`은 F4 슬리피지 설정값이다(0.1% → 1000, 0.5% → 5000, 1.0% → 10000) — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
-- DoD-9: 선택 경로가 0x이면 최소 수령량은 0x 응답의 `minBuyAmount`다. V3이면 지금 계산 그대로다 — 검증: 통합 테스트 [제안 후 승인]
+- DoD-9: 선택 경로가 0x이면 최소 수령량은 0x 응답의 `minBuyAmount`다. V3이면 지금 계산 그대로다 — 검증: 통합 테스트 [제안 후 승인] → exact-output AC-013으로 한정: `exact-in`에만 적용하고 `exact-out`은 최소 수령량 대신 최대 지불량(0x는 `maxSellAmount`, V3는 계산값)을 쓴다
 - DoD-29: 창 포커스가 돌아오면 V3와 같이 0x 견적도 즉시 다시 요청한다 — 검증: 통합 테스트 (focus 이벤트, 요청 기록) [사용자 결정]
 - DoD-30: 지갑 복원 중에는 0x를 요청하지 않고, 복원이 끝나면 연결이면 `/quote`, 미연결이면 `/price`를 요청한다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 
@@ -42,7 +42,7 @@
 - DoD-11: `quote-route[data-source]`는 선택 경로(`v3` | `0x`)다 — 검증: 통합 테스트 [사용자 결정]
 - DoD-12: 선택 경로가 V3이면 경로 요약에 수수료 티어를 표시한다 — 검증: 통합 테스트 (`data-fee`) [제안 후 승인]
 - DoD-13: 선택 경로가 0x이면 경로 요약에 `route.tokens`의 경유 토큰을 표시한다 — 검증: 통합 테스트 (`data-via`) [사용자 결정]
-- DoD-14: 두 견적이 모두 성공하면 경로 요약에 선택 경로가 다른 경로보다 더 받는 양을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw`) [사용자 결정]
+- DoD-14: 두 견적이 모두 성공하면 경로 요약에 선택 경로가 다른 경로보다 더 받는 양을 표시한다 — 검증: 통합 테스트 (`data-advantage-raw`) [사용자 결정] → exact-output AC-015로 한정: `exact-in`에만 적용하고 `exact-out`은 선택 경로가 다른 경로보다 덜 보내는 양을 표시한다
 - DoD-15: 경로 행을 누르면 그 자리에 `quote-route-details`가 펼쳐지고, 0x 경로의 `route.fills` 항목마다 `quote-route-fill`을 하나씩 표시한다 — 검증: 통합 테스트 (`aria-expanded`, `quote-route-fill`의 data 속성) [사용자 결정] → route-panel AC-017로 대체: 경로 행 펼치기는 없어지고(AC-003), 0x 분할 경로는 경로 패널(AC-007~011)에 표시한다. 판정은 `route-panel-segment`·`route-panel-source`의 data 속성으로 하며 `quote-route` 누르기와 `aria-expanded` 판정은 없다
 
 ### 3.3 가격 영향
@@ -74,7 +74,7 @@
 
 - 환경 변수: `ZEROX_API_KEY`(서버 전용, `NEXT_PUBLIC_` 없음) [사용자 결정]
 - `GET /api/0x/[chainId]/price`, `GET /api/0x/[chainId]/quote`. 상류는 `https://api.0x.org/swap/allowance-holder/price`·`/quote`다 [사용자 결정]
-- 허용 쿼리: `sellToken`, `buyToken`, `sellAmount`, `slippagePpm`, `taker`. `quote`는 `taker`가 필수다. 그 밖의 쿼리는 전달하지 않는다 [제안 후 승인]
+- 허용 쿼리: `sellToken`, `buyToken`, `sellAmount`, `slippagePpm`, `taker`. `quote`는 `taker`가 필수다. 그 밖의 쿼리는 전달하지 않는다 [제안 후 승인] → exact-output AC-027·§4.1로 개정: 두 방향 모두 허용 쿼리에 `buyAmount`를 더하고, `sellAmount`와 `buyAmount`가 정확히 하나만 있어야 하며 둘 다 없거나 둘 다 있거나 `buyAmount`가 양의 정수 문자열이 아니면 쿼리 오류(400)다
 - 상류 체인: 프록시가 경로의 `[chainId]`를 상류 쿼리 `chainId`로 붙인다. 클라이언트가 보낸 `chainId` 쿼리는 허용 쿼리가 아니므로 버린다 [사용자 결정]
 - 쿼리 오류(400): `sellToken`·`buyToken`·`sellAmount` 누락, `quote`의 `taker` 누락, 주소가 `0x`와 hex 40자가 아님, `sellAmount`가 양의 정수 문자열이 아님, `slippagePpm`이 0 이상의 정수 문자열이 아님 [제안 후 승인]
 - 판정 순서: 체인 → Origin → 쿼리 → 키 → 상류 [제안 후 승인]
@@ -144,7 +144,7 @@
 ### 5.3 승인 경로 우대
 
 - EC-14: V3 대상(SwapRouter02)과 0x 대상(`allowanceTarget`)의 allowance를 모두 읽는다 — 검증: 통합 테스트 (요청 기록) [사용자 결정]
-- EC-15: 연결 상태에서 한쪽 경로만 allowance가 보내는 금액 이상이고, 다른 쪽이 더 받는 양이 allowance가 충분한 경로 수령량의 0.1%(10bps) 이하이면 allowance가 충분한 경로를 고른다 — 검증: 단위 테스트 (선택 함수) [사용자 결정]
+- EC-15: 연결 상태에서 한쪽 경로만 allowance가 보내는 금액 이상이고, 다른 쪽이 더 받는 양이 allowance가 충분한 경로 수령량의 0.1%(10bps) 이하이면 allowance가 충분한 경로를 고른다 — 검증: 단위 테스트 (선택 함수) [사용자 결정] → exact-output AC-011로 한정: `exact-in`에만 적용하고 `exact-out`은 allowance를 최대 지불량과 비교하고, 다른 쪽이 덜 보내는 양이 승인된 경로 예상 보낼 양의 0.1%(10bps) 이하이면 승인된 경로를 고른다
 - EC-18: 연결 상태에서 V3와 0x 견적이 모두 성공했으면 두 대상 allowance 읽기가 끝날 때까지 견적 상태가 `loading`이다. 한쪽 견적만 성공했거나 보내는 토큰이 ETH이면 기다리지 않고 기존 흐름(견적 `success`. 주 버튼은 ERC-20 입력이면 allowance 확인 중 `checking-allowance`, ETH 입력이면 `swap-ready`)을 따른다 — 검증: 통합 테스트 (요청 붙잡기) [사용자 결정]
 - EC-19: allowance 읽기가 실패하면 승인 경로 우대 없이 DoD-2로 고른다 — 검증: 통합 테스트 [사용자 결정]
 - EC-20: 미연결이면 승인 경로 우대를 하지 않는다 — 검증: 통합 테스트 [사용자 결정]

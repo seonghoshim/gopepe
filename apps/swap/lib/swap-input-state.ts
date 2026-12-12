@@ -1,4 +1,7 @@
 import type { Token } from "@/config/tokens";
+import type { SwapQuoteState } from "@/lib/swap-quote";
+
+import { isNativeToken } from "@/lib/token-amount";
 
 // 연결 상태에서 주 버튼이 표시하는 입력 상태. 복원 중·미연결은 화면이 F1 분기로 먼저 처리한다.
 export type SwapInputState =
@@ -58,6 +61,70 @@ export function getSwapInputState({
   const incomplete = getIncompleteSwapInputState({ tokenIn, tokenOut, amountInRaw });
   if (incomplete !== null) return incomplete;
   if (amountInRaw !== null && balanceInRaw !== null && amountInRaw > balanceInRaw) {
+    return "insufficient-balance";
+  }
+  return "input-valid";
+}
+
+// ─── 받는 금액 지정(exact-out) ─────────────────────────────────────
+
+export type ExactOutputRequiredAmountParams = {
+  quote: SwapQuoteState;
+  tokenIn: Pick<Token, "address"> | null;
+  // 선택 경로의 최대 지불량(`useAmountInMaximum()`). 견적 `success`가 아니면 `null`.
+  amountInMaximum: bigint | null;
+  // 지정 받는 금액. 빈 값·`.`이면 `null`.
+  amountOutRaw: bigint | null;
+};
+
+/**
+ * `exact-out`에서 보내는 토큰 잔액과 비교할 금액(exact-output 스펙 AC-019·026, EC-08·09).
+ * - 견적 `wrap`: 지정 받는 금액
+ * - 견적 `success`: 최대 지불량. 보내는 토큰이 ETH이고 0x 견적에 `transaction`이 있으면
+ *   최대 지불량과 `transaction.value` 중 큰 값이다. 최대 지불량이 없으면 `null`.
+ * - 그 밖(`idle`·`loading`·`no-route`·`error`): `null`(잔액 부족을 판정하지 않는다)
+ */
+export function getExactOutputRequiredAmount({
+  quote,
+  tokenIn,
+  amountInMaximum,
+  amountOutRaw,
+}: ExactOutputRequiredAmountParams): bigint | null {
+  if (quote.status === "wrap") return amountOutRaw;
+  if (quote.status !== "success" || amountInMaximum === null) return null;
+  const transactionValue =
+    tokenIn !== null && isNativeToken(tokenIn) && quote.quote.source === "0x"
+      ? (quote.quote.transaction?.value ?? 0n)
+      : 0n;
+  return transactionValue > amountInMaximum ? transactionValue : amountInMaximum;
+}
+
+export type ExactOutputSwapInputStateParams = {
+  tokenIn: Token | null;
+  tokenOut: Token | null;
+  // 지정 받는 금액. 빈 값·`.`이면 `null`.
+  amountOutRaw: bigint | null;
+  // `getExactOutputRequiredAmount` 결과. `null`이면 잔액 부족을 판정하지 않는다.
+  requiredAmountRaw: bigint | null;
+  // 보내는 토큰의 정수 잔액. 성공한 잔액이 없으면 `null`이고 잔액 부족을 판정하지 않는다.
+  balanceInRaw: bigint | null;
+};
+
+/**
+ * `exact-out`의 입력 상태(exact-output 스펙 AC-018·019, EC-04·09).
+ * `select-token` → `enter-amount`(지정 받는 금액이 비었거나 0) →
+ * `insufficient-balance`(비교 금액 > 잔액) → `input-valid` 순이다.
+ */
+export function getExactOutputSwapInputState({
+  tokenIn,
+  tokenOut,
+  amountOutRaw,
+  requiredAmountRaw,
+  balanceInRaw,
+}: ExactOutputSwapInputStateParams): SwapInputState {
+  const incomplete = getIncompleteSwapInputState({ tokenIn, tokenOut, amountInRaw: amountOutRaw });
+  if (incomplete !== null) return incomplete;
+  if (requiredAmountRaw !== null && balanceInRaw !== null && requiredAmountRaw > balanceInRaw) {
     return "insufficient-balance";
   }
   return "input-valid";

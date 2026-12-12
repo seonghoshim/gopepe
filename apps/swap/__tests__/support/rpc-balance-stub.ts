@@ -56,7 +56,11 @@ export type BalanceRpcKind =
   // `eth_gasPrice`
   | "gas-price"
   // `getL1Fee(bytes)` 셀렉터의 `eth_call`(대상 무관, 대상은 `l1Fee.target`에 기록). 잔액·allowance·단가·견적·aggregate3 판정보다 먼저다.
-  | "l1-fee";
+  | "l1-fee"
+  // exact-output 추가: QuoterV2 `quoteExactOutputSingle` 하위 호출을 담은 받는 금액 지정 견적 aggregate3 `eth_call`.
+  // 보내는 금액 지정 견적(`quote`)·단가(`usd-price`) 판정 뒤, 잔액 aggregate3 판정 전에 분류한다.
+  // 기존 `failWhen`·`hold`·`failQuoteWhen`·`holdQuote`와 견적 규칙이 적용되지 않고 아래 "exact-output 추가" 절의 규칙만 적용된다.
+  | "quote-exact-out";
 
 export type BalanceRpcRequest = {
   // 받은 순서(0부터)
@@ -85,6 +89,8 @@ export type BalanceRpcRequest = {
   estimateGas?: EstimateGasRpcCall;
   // T-8(F10) 추가: L1 수수료 요청(`kind: "l1-fee"`)이면 디코드한 호출. 그 밖에는 undefined
   l1Fee?: L1FeeRpcCall;
+  // exact-output 추가: 받는 금액 지정 견적 요청(`kind: "quote-exact-out"`)이면 디코드한 하위 호출. 그 밖에는 undefined
+  exactOutputQuote?: ExactOutputQuoteRpcCall;
   // T-8(F10) 추가: 수수료 3분류가 성공으로 응답한 값(gas, gasPrice, L1 수수료 wei). 실패·대기 중이면 undefined
   feeResult?: bigint;
 };
@@ -198,6 +204,17 @@ export type BalanceRpcStub = {
   // 기본 응답은 503(키 없음)이다. 응답 규칙·붙잡기·지연·요청 기록은 `zerox-stub.ts`를 본다.
   // JSON-RPC 요청 기록(`requests`)에는 들어가지 않는다.
   zerox: ZeroxStub;
+
+  // --- exact-output 추가: 받는 금액 지정 견적 aggregate3(`quote-exact-out`) ---
+  // 받는 금액 지정 견적 규칙을 바꾼다. 응답 시점의 규칙으로 응답한다.
+  // 기본은 `defaultExactOutputQuoteRule`(네 티어 모두 revert, slot0은 성공)이다.
+  setExactOutputQuoteRule(rule: ExactOutputQuoteRule): void;
+  // 현재 받는 금액 지정 견적 규칙
+  exactOutputQuoteRule(): ExactOutputQuoteRule;
+  // 조건에 맞는 받는 금액 지정 견적 요청을 JSON-RPC 오류(-32000, viem이 재시도하지 않는 코드)로 실패시킨다. null이면 해제한다.
+  failExactOutputQuoteWhen(matcher: RequestMatcher | null): void;
+  // 조건에 맞는 받는 금액 지정 견적 요청의 응답을 `release()` 전까지 붙잡는다. 조건을 생략하면 모든 받는 금액 지정 견적 요청이다.
+  holdExactOutputQuote(matcher?: RequestMatcher): HoldGate;
 };
 
 // 2^61 - 1 (소수). 토큰 주소마다 서로 다른 값이 나오도록 나머지를 쓴다.
@@ -545,6 +562,267 @@ function answerQuoteEntry(
         abi: stubQuoterAbi,
         functionName: "quoteExactInputSingle",
         result: [response.amountOut, response.sqrtPriceX96After, 1, 100_000n],
+      }),
+    };
+  }
+  if (entry.type === "slot0") {
+    if (entry.call.fee === null) return FAILED_SUBCALL;
+    const [token0, token1] = stubSortTokens(pair.tokenIn, pair.tokenOut);
+    const response = rule.slot0({ chainId, fee: entry.call.fee, token0, token1 });
+    if (response.status === "revert") return FAILED_SUBCALL;
+    if (response.status === "empty") return { success: true, returnData: "0x" };
+    return {
+      success: true,
+      returnData: encodeFunctionResult({
+        abi: stubPoolAbi,
+        functionName: "slot0",
+        result: [response.sqrtPriceX96, 0, 0, 1, 1, 0, true],
+      }),
+    };
+  }
+  return FAILED_SUBCALL;
+}
+
+// ─── exact-output 추가: 받는 금액 지정 견적 aggregate3 스텁 ─────────────────────
+// 앱은 받는 금액 지정 견적 1회에 네 티어 풀의 `slot0` 4건과 QuoterV2 `quoteExactOutputSingle` 4건을
+// aggregate3 `eth_call` 하나로 묶어 보낸다(exact-output 계획 §2). 스텁은 `quoteExactOutputSingle` 하위 호출이 하나라도 있는
+// aggregate3를 `quote-exact-out`으로 분류하고, 받는 금액 지정 견적 규칙(`ExactOutputQuoteRule`, 보내는 금액 지정 견적 규칙과 별도 상태)으로 응답한다.
+// `slot0`은 보내는 금액 지정 견적과 같은 방식(첫 견적 하위 호출의 두 토큰으로 CREATE2 풀 주소를 맞춰 티어를 정한다)으로 응답한다.
+
+export const stubQuoterExactOutputAbi = parseAbi([
+  "function quoteExactOutputSingle((address tokenIn, address tokenOut, uint256 amount, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)",
+]);
+
+export type ExactOutputQuoteSubcall = {
+  target: Address;
+  tokenIn: Address;
+  tokenOut: Address;
+  // 지정 받는 금액(raw)
+  amount: bigint;
+  fee: number;
+};
+
+export type ExactOutputQuoteRpcCall = {
+  quotes: ExactOutputQuoteSubcall[];
+  slot0s: Slot0Subcall[];
+  // aggregate3에 묶인 하위 호출 수
+  subcallCount: number;
+};
+
+export type ExactOutputQuoteQuery = {
+  chainId: SupportedChainId;
+  tokenIn: Address;
+  tokenOut: Address;
+  // 지정 받는 금액(raw)
+  amount: bigint;
+  fee: StubFeeTier;
+};
+
+// `amountIn`은 지정 받는 금액을 받기 위해 보낼 양이다. 유동성 소진 표본은 `sqrtPriceX96After`에
+// `stubExhaustedSqrtPriceX96After(tokenIn, tokenOut)`을 넣는다.
+export type ExactOutputQuoteTierResponse =
+  | { status: "ok"; amountIn: bigint; sqrtPriceX96After: bigint }
+  | { status: "revert" };
+
+export type ExactOutputQuoteRule = {
+  quote(query: ExactOutputQuoteQuery): ExactOutputQuoteTierResponse;
+  slot0(query: Slot0Query): Slot0Response;
+};
+
+// 기본 규칙: 네 티어 모두 revert(지정량을 채우지 못함), slot0은 보내는 금액 지정 기본 규칙과 같다.
+// 이 절을 추가하기 전 스텁에서 받는 금액 지정 견적은 모든 하위 호출이 실패해 V3 no-route였으므로, 기본값은 같은 결과(no-route)를 유지한다.
+export const defaultExactOutputQuoteRule: ExactOutputQuoteRule = {
+  quote: () => ({ status: "revert" }),
+  slot0: defaultQuoteRule.slot0,
+};
+
+// 기본 보낼 양 규칙에서 티어별 보낼 양 배율(천분율). 500 티어의 보낼 양이 가장 적다.
+const LIQUID_EXACT_OUTPUT_TIER_PERMILLE: Record<StubFeeTier, bigint> = {
+  100: 1_030n,
+  500: 1_000n,
+  3000: 1_010n,
+  10000: 1_050n,
+};
+
+// 체인·두 토큰·금액마다 다른 양의 보낼 양. 500 티어가 가장 적다.
+export function liquidExactOutputQuoteAmountIn(query: ExactOutputQuoteQuery): bigint {
+  const outputPart =
+    query.amount * 3n +
+    (BigInt(query.chainId) % 1_000n) * 1_000n +
+    (BigInt(query.tokenIn.toLowerCase()) % 1_000n) * 10n +
+    (BigInt(query.tokenOut.toLowerCase()) % 1_000n) +
+    1n;
+  return (outputPart * LIQUID_EXACT_OUTPUT_TIER_PERMILLE[query.fee]) / 1_000n;
+}
+
+// 네 티어 모두 성공하는 규칙(`liquidExactOutputQuoteAmountIn`, 견적 후 가격 `DEFAULT_SQRT_PRICE_X96_AFTER`), slot0도 모두 성공.
+export const liquidExactOutputQuoteRule: ExactOutputQuoteRule = {
+  quote: (query) => ({
+    status: "ok",
+    amountIn: liquidExactOutputQuoteAmountIn(query),
+    sqrtPriceX96After: DEFAULT_SQRT_PRICE_X96_AFTER,
+  }),
+  slot0: defaultQuoteRule.slot0,
+};
+
+// 티어별 보낼 양(또는 revert)을 고정한 규칙. 빠진 티어는 revert다. slot0은 보내는 금액 지정 기본 규칙과 같다.
+export function exactOutputQuoteRuleWith(
+  tiers: Partial<Record<StubFeeTier, bigint | "revert">>,
+  sqrtPriceX96After: bigint = DEFAULT_SQRT_PRICE_X96_AFTER,
+): ExactOutputQuoteRule {
+  return {
+    quote: (query) => {
+      const amountIn = tiers[query.fee];
+      return amountIn === undefined || amountIn === "revert"
+        ? { status: "revert" }
+        : { status: "ok", amountIn, sqrtPriceX96After };
+    },
+    slot0: defaultQuoteRule.slot0,
+  };
+}
+
+// 성공한 티어의 보낼 양에 `delta`를 더한 규칙. 같은 입력의 다시 읽기에서 값이 바뀌었음을 드러낸다.
+export function shiftExactOutputQuoteAmounts(
+  rule: ExactOutputQuoteRule,
+  delta: bigint,
+): ExactOutputQuoteRule {
+  return {
+    quote: (query) => {
+      const response = rule.quote(query);
+      return response.status === "ok"
+        ? { ...response, amountIn: response.amountIn + delta }
+        : response;
+    },
+    slot0: (query) => rule.slot0(query),
+  };
+}
+
+// 규칙이 낼 견적(테스트 쪽 기대값): revert·보낼 양 0 이하·유동성 소진 티어를 빼고 보낼 양이 가장 적은 티어,
+// 같으면 수수료가 낮은 티어. 후보가 없으면 null(no-route).
+export function bestStubExactOutputQuote(
+  rule: ExactOutputQuoteRule,
+  input: Omit<ExactOutputQuoteQuery, "fee">,
+): { fee: StubFeeTier; amountIn: bigint } | null {
+  const exhausted = stubExhaustedSqrtPriceX96After(input.tokenIn, input.tokenOut);
+  let best: { fee: StubFeeTier; amountIn: bigint } | null = null;
+  for (const fee of STUB_FEE_TIERS) {
+    const response = rule.quote({ ...input, fee });
+    if (response.status !== "ok" || response.amountIn <= 0n) continue;
+    if (response.sqrtPriceX96After === exhausted) continue;
+    if (best === null || response.amountIn < best.amountIn) {
+      best = { fee, amountIn: response.amountIn };
+    }
+  }
+  return best;
+}
+
+export type ExactOutputQuoteInputFilter = {
+  chainId?: SupportedChainId;
+  tokenIn?: Address;
+  tokenOut?: Address;
+  amount?: bigint;
+};
+
+// 받는 금액 지정 견적 요청 조건 모음
+export const matchExactOutputQuote = {
+  // 받는 금액 지정 견적 요청. 조건을 주면 모든 `quoteExactOutputSingle` 하위 호출이 조건에 맞는 요청만.
+  input:
+    (filter: ExactOutputQuoteInputFilter = {}): RequestMatcher =>
+    (request) => {
+      if (request.kind !== "quote-exact-out" || !request.exactOutputQuote) return false;
+      if (filter.chainId !== undefined && request.chainId !== filter.chainId) return false;
+      return request.exactOutputQuote.quotes.every(
+        (call) =>
+          (filter.tokenIn === undefined || sameAddress(call.tokenIn, filter.tokenIn)) &&
+          (filter.tokenOut === undefined || sameAddress(call.tokenOut, filter.tokenOut)) &&
+          (filter.amount === undefined || call.amount === filter.amount),
+      );
+    },
+};
+
+type ExactOutputQuoteEntry =
+  | { type: "quote"; call: ExactOutputQuoteSubcall }
+  | { type: "slot0"; call: Slot0Subcall }
+  | { type: "unknown" };
+
+function decodeExactOutputQuoteSubcall(
+  target: Address,
+  callData: Hex,
+): ExactOutputQuoteSubcall | undefined {
+  try {
+    const decoded = decodeFunctionData({ abi: stubQuoterExactOutputAbi, data: callData });
+    const params = decoded.args[0];
+    return {
+      target,
+      tokenIn: getAddress(params.tokenIn),
+      tokenOut: getAddress(params.tokenOut),
+      amount: params.amount,
+      fee: params.fee,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+// QuoterV2 `quoteExactOutputSingle` 하위 호출이 하나라도 있는 aggregate3면 하위 호출을 순서대로 디코드한다. 아니면 undefined.
+function decodeExactOutputQuoteAggregate3(
+  chainId: SupportedChainId,
+  data: Hex,
+): { call: ExactOutputQuoteRpcCall; entries: ExactOutputQuoteEntry[] } | undefined {
+  let calls: readonly { target: Address; callData: Hex }[];
+  try {
+    const decoded = decodeFunctionData({ abi: multicall3Abi, data });
+    if (decoded.functionName !== "aggregate3") return undefined;
+    calls = decoded.args[0];
+  } catch {
+    return undefined;
+  }
+
+  const quotes = calls.flatMap(({ target, callData }) => {
+    const quote = decodeExactOutputQuoteSubcall(getAddress(target), callData);
+    return quote ? [quote] : [];
+  });
+  if (quotes.length === 0) return undefined;
+
+  const pair = quotes[0];
+  const poolFee = (target: Address): StubFeeTier | null =>
+    STUB_FEE_TIERS.find((fee) =>
+      sameAddress(stubPoolAddress(chainId, pair.tokenIn, pair.tokenOut, fee), target),
+    ) ?? null;
+
+  const slot0s: Slot0Subcall[] = [];
+  const entries = calls.map(({ target, callData }): ExactOutputQuoteEntry => {
+    const address = getAddress(target);
+    const quote = decodeExactOutputQuoteSubcall(address, callData);
+    if (quote) return { type: "quote", call: quote };
+    if (isSlot0Call(callData)) {
+      const slot0 = { target: address, fee: poolFee(address) };
+      slot0s.push(slot0);
+      return { type: "slot0", call: slot0 };
+    }
+    return { type: "unknown" };
+  });
+
+  return { call: { quotes, slot0s, subcallCount: calls.length }, entries };
+}
+
+function answerExactOutputQuoteEntry(
+  chainId: SupportedChainId,
+  entry: ExactOutputQuoteEntry,
+  pair: ExactOutputQuoteSubcall,
+  rule: ExactOutputQuoteRule,
+): { success: boolean; returnData: Hex } {
+  if (entry.type === "quote") {
+    const { tokenIn, tokenOut, amount, fee } = entry.call;
+    if (!STUB_FEE_TIERS.includes(fee as StubFeeTier)) return FAILED_SUBCALL;
+    const response = rule.quote({ chainId, tokenIn, tokenOut, amount, fee: fee as StubFeeTier });
+    if (response.status !== "ok") return FAILED_SUBCALL;
+    return {
+      success: true,
+      returnData: encodeFunctionResult({
+        abi: stubQuoterExactOutputAbi,
+        functionName: "quoteExactOutputSingle",
+        result: [response.amountIn, response.sqrtPriceX96After, 1, 100_000n],
       }),
     };
   }
@@ -1559,7 +1837,15 @@ type Gate = {
   // T-7(F5) 추가: `holdAllowance`는 allowance 요청(`allowance`), `holdReceipt`는 영수증 계열(`receipt`)에만 적용된다.
   // T-8(F9) 추가: `holdUsdPrice`는 단가 요청(`usd-price`)에만 적용된다.
   // T-8(F10) 추가: `holdEstimateGas`·`holdGasPrice`·`holdL1Fee`는 각 수수료 분류에만 적용된다.
-  scope: "balance" | "quote" | "allowance" | "receipt" | "usd-price" | NetworkFeeScope;
+  // exact-output 추가: `holdExactOutputQuote`는 받는 금액 지정 견적 요청(`quote-exact-out`)에만 적용된다.
+  scope:
+    | "balance"
+    | "quote"
+    | "allowance"
+    | "receipt"
+    | "usd-price"
+    | NetworkFeeScope
+    | "quote-exact-out";
   matcher: RequestMatcher;
   released: boolean;
   held: number;
@@ -1644,6 +1930,9 @@ export function installBalanceRpcStub(): BalanceRpcStub {
   let gates: Gate[] = [];
   let quoteRule: QuoteRule = defaultQuoteRule;
   let quoteFailMatcher: RequestMatcher | null = null;
+  // exact-output 추가
+  let exactOutputQuoteRule: ExactOutputQuoteRule = defaultExactOutputQuoteRule;
+  let exactOutputQuoteFailMatcher: RequestMatcher | null = null;
   // T-7(F5) 추가
   let allowanceFn: AllowanceFn = defaultAllowance;
   let allowanceFailMatcher: RequestMatcher | null = null;
@@ -1755,6 +2044,17 @@ export function installBalanceRpcStub(): BalanceRpcStub {
       const quote = data ? decodeQuoteAggregate3(chainId, data) : undefined;
       if (quote) {
         return { ...common, kind: "quote", account: undefined, tokens: [], quote: quote.call };
+      }
+      // exact-output 추가: QuoterV2 `quoteExactOutputSingle` 하위 호출을 담은 aggregate3는 받는 금액 지정 견적 요청으로 따로 분류한다.
+      const exactOutputQuote = data ? decodeExactOutputQuoteAggregate3(chainId, data) : undefined;
+      if (exactOutputQuote) {
+        return {
+          ...common,
+          kind: "quote-exact-out",
+          account: undefined,
+          tokens: [],
+          exactOutputQuote: exactOutputQuote.call,
+        };
       }
       const calls = data ? decodeAggregate3(data) : undefined;
       if (calls) {
@@ -1931,6 +2231,20 @@ export function installBalanceRpcStub(): BalanceRpcStub {
       }
       case "receipt":
         return receiptResult(request, item);
+      // exact-output 추가
+      case "quote-exact-out": {
+        const { data } = readCallObject(item.params);
+        const decoded = decodeExactOutputQuoteAggregate3(chainId, data!)!;
+        const pair = decoded.call.quotes[0];
+        const rule = exactOutputQuoteRule;
+        return encodeFunctionResult({
+          abi: multicall3Abi,
+          functionName: "aggregate3",
+          result: decoded.entries.map((entry) =>
+            answerExactOutputQuoteEntry(chainId, entry, pair, rule),
+          ),
+        });
+      }
       case "quote": {
         const { data } = readCallObject(item.params);
         const decoded = decodeQuoteAggregate3(chainId, data!)!;
@@ -2001,6 +2315,7 @@ export function installBalanceRpcStub(): BalanceRpcStub {
       request.kind === "allowance" ||
       request.kind === "receipt" ||
       request.kind === "usd-price" ||
+      request.kind === "quote-exact-out" ||
       isNetworkFeeKind(request.kind)
         ? request.kind
         : "balance";
@@ -2041,7 +2356,9 @@ export function installBalanceRpcStub(): BalanceRpcStub {
             ? receiptFailMatcher
             : scope === "usd-price"
               ? usdPriceFailMatcher
-              : failMatcher;
+              : scope === "quote-exact-out"
+                ? exactOutputQuoteFailMatcher
+                : failMatcher;
     if (activeFailMatcher?.(request)) {
       request.status = "failed";
       return { jsonrpc: "2.0", id, error: { code: -32000, message: "stub: request failed" } };
@@ -2194,6 +2511,19 @@ export function installBalanceRpcStub(): BalanceRpcStub {
     },
     holdL1Fee(matcher) {
       return addGate("l1-fee", matcher ?? (() => true));
+    },
+    // exact-output 추가
+    setExactOutputQuoteRule(rule) {
+      exactOutputQuoteRule = rule;
+    },
+    exactOutputQuoteRule() {
+      return exactOutputQuoteRule;
+    },
+    failExactOutputQuoteWhen(matcher) {
+      exactOutputQuoteFailMatcher = matcher;
+    },
+    holdExactOutputQuote(matcher) {
+      return addGate("quote-exact-out", matcher ?? (() => true));
     },
   };
 }

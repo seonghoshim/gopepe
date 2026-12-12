@@ -93,15 +93,22 @@ function pickAllowedQuery(incoming: URLSearchParams): URLSearchParams {
   return query;
 }
 
-// §4.1 쿼리 오류 기준. 필수 누락, 주소 형식, sellAmount 양의 정수, slippagePpm 0 이상 정수.
+// §4.1 쿼리 오류 기준. 필수 누락, 주소 형식, sellAmount·buyAmount 중 정확히 하나와 그 값의 양의 정수,
+// slippagePpm 0 이상 정수.
 function isValidQuery(query: URLSearchParams, endpoint: ZeroExEndpoint): boolean {
   const sellToken = query.get("sellToken");
   const buyToken = query.get("buyToken");
   const sellAmount = query.get("sellAmount");
+  const buyAmount = query.get("buyAmount");
   const slippagePpm = query.get("slippagePpm");
   const taker = query.get("taker");
 
-  if (sellToken === null || buyToken === null || sellAmount === null) {
+  if (sellToken === null || buyToken === null) {
+    return false;
+  }
+  // 둘 다 있거나 둘 다 없으면 쿼리 오류다.
+  const amount = sellAmount ?? buyAmount;
+  if (amount === null || (sellAmount !== null && buyAmount !== null)) {
     return false;
   }
   if (endpoint === "quote" && taker === null) {
@@ -113,7 +120,7 @@ function isValidQuery(query: URLSearchParams, endpoint: ZeroExEndpoint): boolean
   if (taker !== null && !ADDRESS_PATTERN.test(taker)) {
     return false;
   }
-  if (!POSITIVE_INTEGER_PATTERN.test(sellAmount)) {
+  if (!POSITIVE_INTEGER_PATTERN.test(amount)) {
     return false;
   }
   if (slippagePpm !== null && !NON_NEGATIVE_INTEGER_PATTERN.test(slippagePpm)) {

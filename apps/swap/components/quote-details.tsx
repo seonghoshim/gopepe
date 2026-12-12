@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { QuoteRoute } from "@/components/quote-route";
 import { InlineUsd } from "@/components/usd-value";
+import { useAmountInMaximum } from "@/hooks/use-amount-in-maximum";
 import { useAmountOutMinimum } from "@/hooks/use-amount-out-minimum";
 import {
   type PriceImpactSeverity,
@@ -16,7 +17,7 @@ import { formatTokenAmount } from "@/lib/token-amount";
 import { cn } from "@/lib/utils";
 import { useSlippage } from "@/providers/slippage-provider";
 import { useSwapForm } from "@/providers/swap-form-provider";
-import { useSwapQuote } from "@/providers/swap-quote-provider";
+import { useSwapQuote, useSwapTradeQuote } from "@/providers/swap-quote-provider";
 import { useSwapUsdPrices } from "@/providers/swap-usd-price-provider";
 
 // 가격 영향 표시 등급. 0x 경로에서 단가가 없거나 보내는 USD가 0이면 `unknown`이다(zerox-quote EC-16·27).
@@ -56,6 +57,7 @@ function QuoteRow({
   "data-testid": string;
   "data-amount-out-raw"?: string;
   "data-amount-out-minimum-raw"?: string;
+  "data-amount-in-maximum-raw"?: string;
   "data-severity"?: PriceImpactDisplaySeverity;
   "data-slippage-bps"?: SlippageBps;
 }) {
@@ -68,22 +70,43 @@ function QuoteRow({
 }
 
 /**
- * 받는 칸 아래의 환율 행과 `견적 정보`(예상 수령량, 최소 수령량, 가격 영향, 경로, 슬리피지 허용치).
+ * 받는 칸 아래의 환율 행과 `견적 정보`(예상 수령량, 최소 수령량 또는 최대 지불량, 가격 영향, 경로, 슬리피지 허용치).
+ * `exact-out`이면 최소 수령량 행 대신 최대 지불량 행을 두고, 예상 수령량은 지정 받는 금액, 환율은 지정 받는 금액과
+ * 예상 보낼 양으로 계산한다(exact-output AC-013·014).
  * `loading`이면 견적 값 자리에 스켈레톤, `success`이면 견적 값을 표시하고, 그 밖의 상태(`idle`, `no-route`, `error`)에서는 렌더링하지 않는다.
  * 최소 수령량은 `useAmountOutMinimum()`만 읽고, 슬리피지 허용치는 견적과 무관해 `loading`에서도 스켈레톤 없이 현재 값을 표시한다.
  */
 export function QuoteDetails() {
   const { tokenIn, tokenOut, amountInRaw } = useSwapForm();
   const { status, quote } = useSwapQuote();
+  const tradeQuote = useSwapTradeQuote();
   const amountOutMinimum = useAmountOutMinimum();
+  const amountInMaximum = useAmountInMaximum();
   const { slippageBps } = useSlippage();
   // 예상·최소 수령량 USD는 받는 칸 토큰 단가로 계산한다(F9 DoD-21, DoD-22).
-  const { out: tokenOutUsdPrice } = useSwapUsdPrices();
+  // 최대 지불량 USD는 보내는 칸 토큰 단가로 계산한다(exact-output AC-013).
+  const { in: tokenInUsdPrice, out: tokenOutUsdPrice } = useSwapUsdPrices();
 
   if (status !== "loading" && status !== "success") return null;
   if (tokenIn === null || tokenOut === null) return null;
 
-  const ready = quote !== null && amountInRaw !== null;
+  const isExactOut = tradeQuote.tradeType === "exact-out";
+  // 환율 입력. `exact-in`이면 보내는 금액과 예상 수령량, `exact-out`이면 예상 보낼 양과 지정 받는 금액이다(AC-014).
+  const rateAmounts =
+    quote === null
+      ? null
+      : isExactOut
+        ? tradeQuote.amountInRaw !== null &&
+          tradeQuote.amountInRaw > 0n &&
+          tradeQuote.amountOutRaw !== null
+          ? { amountIn: tradeQuote.amountInRaw, amountOut: tradeQuote.amountOutRaw }
+          : null
+        : amountInRaw !== null
+          ? { amountIn: amountInRaw, amountOut: quote.amountOut }
+          : null;
+  // 예상 수령량 행 raw. `exact-out`이면 지정 받는 금액이다(AC-014).
+  const expectedAmountOut =
+    quote === null ? null : isExactOut ? tradeQuote.amountOutRaw : quote.amountOut;
   const priceImpactBps = quote ? quote.priceImpactBps : undefined;
   const severity: PriceImpactDisplaySeverity | undefined =
     priceImpactBps === undefined
@@ -95,12 +118,12 @@ export function QuoteDetails() {
   return (
     <div className="flex flex-col gap-4">
       <p data-testid="quote-rate" className="font-mono text-xs text-muted-foreground tabular-nums">
-        {ready ? (
+        {rateAmounts !== null ? (
           formatQuoteRate({
             tokenIn,
             tokenOut,
-            amountIn: amountInRaw,
-            amountOut: quote.amountOut,
+            amountIn: rateAmounts.amountIn,
+            amountOut: rateAmounts.amountOut,
           })
         ) : (
           <QuoteSkeleton className="h-3.5 w-40" />
@@ -119,34 +142,16 @@ export function QuoteDetails() {
           <QuoteRow
             label="예상 수령량"
             data-testid="quote-amount-out"
-            data-amount-out-raw={quote ? quote.amountOut.toString() : undefined}
-          >
-            {quote ? (
-              <>
-                {`${formatTokenAmount(quote.amountOut, tokenOut.decimals)} ${tokenOut.symbol}`}
-                <InlineUsd
-                  testId="quote-amount-out-usd"
-                  amountRaw={quote.amountOut}
-                  price={tokenOutUsdPrice}
-                />
-              </>
-            ) : (
-              <QuoteSkeleton className="w-28" />
-            )}
-          </QuoteRow>
-          <QuoteRow
-            label="최소 수령량"
-            data-testid="quote-amount-out-minimum"
-            data-amount-out-minimum-raw={
-              amountOutMinimum !== null ? amountOutMinimum.toString() : undefined
+            data-amount-out-raw={
+              expectedAmountOut !== null ? expectedAmountOut.toString() : undefined
             }
           >
-            {amountOutMinimum !== null ? (
+            {expectedAmountOut !== null ? (
               <>
-                {`${formatTokenAmount(amountOutMinimum, tokenOut.decimals)} ${tokenOut.symbol}`}
+                {`${formatTokenAmount(expectedAmountOut, tokenOut.decimals)} ${tokenOut.symbol}`}
                 <InlineUsd
-                  testId="quote-amount-out-minimum-usd"
-                  amountRaw={amountOutMinimum}
+                  testId="quote-amount-out-usd"
+                  amountRaw={expectedAmountOut}
                   price={tokenOutUsdPrice}
                 />
               </>
@@ -154,6 +159,49 @@ export function QuoteDetails() {
               <QuoteSkeleton className="w-28" />
             )}
           </QuoteRow>
+          {isExactOut ? (
+            <QuoteRow
+              label="최대 지불량"
+              data-testid="quote-amount-in-maximum"
+              data-amount-in-maximum-raw={
+                amountInMaximum !== null ? amountInMaximum.toString() : undefined
+              }
+            >
+              {amountInMaximum !== null ? (
+                <>
+                  {`${formatTokenAmount(amountInMaximum, tokenIn.decimals)} ${tokenIn.symbol}`}
+                  <InlineUsd
+                    testId="quote-amount-in-maximum-usd"
+                    amountRaw={amountInMaximum}
+                    price={tokenInUsdPrice}
+                  />
+                </>
+              ) : (
+                <QuoteSkeleton className="w-28" />
+              )}
+            </QuoteRow>
+          ) : (
+            <QuoteRow
+              label="최소 수령량"
+              data-testid="quote-amount-out-minimum"
+              data-amount-out-minimum-raw={
+                amountOutMinimum !== null ? amountOutMinimum.toString() : undefined
+              }
+            >
+              {amountOutMinimum !== null ? (
+                <>
+                  {`${formatTokenAmount(amountOutMinimum, tokenOut.decimals)} ${tokenOut.symbol}`}
+                  <InlineUsd
+                    testId="quote-amount-out-minimum-usd"
+                    amountRaw={amountOutMinimum}
+                    price={tokenOutUsdPrice}
+                  />
+                </>
+              ) : (
+                <QuoteSkeleton className="w-28" />
+              )}
+            </QuoteRow>
+          )}
           <QuoteRow label="가격 영향" data-testid="quote-price-impact" data-severity={severity}>
             {severity !== undefined && priceImpactBps !== undefined ? (
               <span className={PRICE_IMPACT_SEVERITY_CLASS[severity]}>
@@ -167,6 +215,7 @@ export function QuoteDetails() {
           </QuoteRow>
           <QuoteRoute
             quote={quote}
+            tokenIn={tokenIn}
             tokenOut={tokenOut}
             skeleton={<QuoteSkeleton className="w-24" />}
           />

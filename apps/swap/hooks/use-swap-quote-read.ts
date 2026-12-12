@@ -5,8 +5,8 @@ import { useEffect } from "react";
 import { type Address } from "viem";
 import { useConfig } from "wagmi";
 
-import { readSwapQuote } from "@/lib/read-swap-quote";
-import type { SwapQuoteRequest, SwapQuoteResult } from "@/lib/swap-quote";
+import { readExactOutputSwapQuote, readSwapQuote } from "@/lib/read-swap-quote";
+import type { ExactOutputQuoteRequest, SwapQuoteRequest, SwapQuoteResult } from "@/lib/swap-quote";
 
 // 같은 입력의 견적을 다시 읽는 주기.
 export const SWAP_QUOTE_REFETCH_INTERVAL_MS = 15_000;
@@ -19,9 +19,20 @@ export type SwapQuoteReadInput = {
   // 치환 전 선택 토큰 주소(ETH는 ETH 주소 그대로).
   tokenIn: Address;
   tokenOut: Address;
-  // WETH로 치환한 견적 요청. `chainId`는 선택 체인이다.
-  request: SwapQuoteRequest;
-};
+} & (
+  | {
+      // 보내는 금액 지정. 생략하면 `exact-in`이다.
+      tradeType?: "exact-in";
+      // WETH로 치환한 견적 요청. `chainId`는 선택 체인이다.
+      request: SwapQuoteRequest;
+    }
+  | {
+      // 받는 금액 지정(exact-output 스펙 AC-008).
+      tradeType: "exact-out";
+      // WETH로 치환한 받는 금액 지정 견적 요청. `chainId`는 선택 체인이다.
+      request: ExactOutputQuoteRequest;
+    }
+);
 
 export type SwapQuoteReadResult = {
   // 이 입력(키)으로 성공한 마지막 결과. 다시 읽는 중이거나 다시 읽기가 실패해도 남는다.
@@ -29,10 +40,19 @@ export type SwapQuoteReadResult = {
   isError: boolean;
 };
 
+// 방향별 쿼리 키의 금액 칸. `exact-in`은 기존 키 그대로 `amountIn` 하나이고,
+// `exact-out`은 `["exact-out", amountOut]`이다(exact-output Plan 2절, AC-028).
+function getAmountKey(input: SwapQuoteReadInput): string[] {
+  if (input.tradeType === "exact-out") return ["exact-out", input.request.amountOut.toString()];
+  return [input.request.amountIn.toString()];
+}
+
 /**
  * 견적 조회. `input`이 없거나 `enabled`가 거짓이면 읽지 않는다.
  * 실패해도 다시 시도하지 않고 15초 주기(탭이 숨겨진 동안 제외)와 창 포커스 복귀에 다시 읽는다.
  * 클라이언트는 지갑 연결 체인이 아니라 선택 체인 ID로 얻으므로 지갑 상태와 무관하게 읽는다.
+ *
+ * `tradeType`이 `exact-out`이면 받는 금액 지정 견적(`readExactOutputSwapQuote`)을 읽는다. 주기·포커스·실패 규칙은 같다(AC-012).
  *
  * 주기 타이머와 포커스 리스너가 호출마다 생기므로 한 번만 호출한다(`SwapQuoteProvider`가 호출한다).
  */
@@ -51,7 +71,7 @@ export function useSwapQuoteRead(
         input.request.chainId,
         input.tokenIn.toLowerCase(),
         input.tokenOut.toLowerCase(),
-        input.request.amountIn.toString(),
+        ...getAmountKey(input),
       ]
     : [SWAP_QUOTE_QUERY_KEY, null];
 
@@ -59,7 +79,9 @@ export function useSwapQuoteRead(
     queryKey,
     queryFn: () => {
       if (!input) throw new Error("swap quote query is disabled");
-      return readSwapQuote(config.getClient({ chainId: input.request.chainId }), input.request);
+      const client = config.getClient({ chainId: input.request.chainId });
+      if (input.tradeType === "exact-out") return readExactOutputSwapQuote(client, input.request);
+      return readSwapQuote(client, input.request);
     },
     enabled: active,
     // 지난 입력의 결과는 다시 쓰지 않는다(키에 revision이 있다).

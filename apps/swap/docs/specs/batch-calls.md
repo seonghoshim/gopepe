@@ -1,7 +1,7 @@
 # 스펙: batch-calls (배치 실행, EIP-5792)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-26
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -46,7 +46,7 @@ EIP-5792 원자 배치를 지원하는 지갑(연결 계정·선택 체인의 `a
 ### 3.2 전송
 
 - DoD-7: `batch-ready`에서 주 버튼을 누르면 `wallet_sendCalls`를 한 번 보내고, `calls`는 [보내는 토큰 `approve(SwapRouter02, maxUint256)`, SwapRouter02 `multicall(deadline, …)`] 순서다. swap 호출의 `to`·`value`·calldata(deadline 인자 제외)는 F5·F7 `buildSwapTransactionRequest`와 같다 — 검증: 통합 테스트 (stub 지갑, calldata 디코드) [사용자 결정]
-- DoD-8: 보내는 토큰이 0 초기화 대상이고 0 < allowance < 보내는 금액이면 `calls`는 [`approve(SwapRouter02, 0)`, `approve(SwapRouter02, maxUint256)`, `multicall(deadline, …)`] 순서다 — 검증: 통합 테스트 (stub 지갑, calldata 디코드) [사용자 결정]
+- DoD-8: 보내는 토큰이 0 초기화 대상이고 0 < allowance < 보내는 금액이면 `calls`는 [`approve(SwapRouter02, 0)`, `approve(SwapRouter02, maxUint256)`, `multicall(deadline, …)`] 순서다 — 검증: 통합 테스트 (stub 지갑, calldata 디코드) [사용자 결정] → exact-output AC-020·025로 한정: `exact-in`에만 적용하고 `exact-out`은 보내는 금액 대신 최대 지불량과 allowance를 비교하고, V3 경로의 마지막 호출은 `exactOutputSingle`을 담은 `multicall`이다
 - DoD-9: `wallet_sendCalls` 요청은 원자 실행을 요구한다(`atomicRequired: true`) — 검증: 통합 테스트 (요청 기록) [사용자 결정]
 - DoD-10: `batch-ready` 클릭으로는 `eth_sendTransaction`을 보내지 않는다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 - DoD-11: `wallet_sendCalls` 전에 `useEnsureChain()`을 호출하고 배치는 선택 체인으로 보낸다 — 검증: 통합 테스트 [제안 후 승인]

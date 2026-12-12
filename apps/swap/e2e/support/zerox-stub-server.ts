@@ -7,6 +7,9 @@
 //   규칙(sellToken·buyToken 일치)이 있으면 요청 쿼리를 echo한 성공 응답을 만들고, `/quote`에만 `transaction`을 싣는다.
 //   `transaction`은 AllowanceHolder 주소(러너가 가짜 실행기를 심는다)로 `fakeSwap(sellToken, sellAmount, buyToken, buyAmount)`를 부른다.
 //   보내는 토큰이 ETH(0xEeee…)이면 `allowanceTarget`은 null이고 `value`는 sellAmount다.
+// - 받는 금액 지정(exact-output §4.2, 쿼리에 buyAmount): `buyAmount`·`minBuyAmount`는 쿼리 buyAmount 그대로, `sellAmount`는 규칙 값(필수),
+//   `maxSellAmount`는 규칙 값(생략하면 sellAmount, null이면 필드 없음)이다. `fakeSwap`의 sellAmount와 ETH 보내기 `value`는 sellAmount다.
+//   규칙에 sellAmount가 없으면 500으로 응답한다. 쿼리에 buyAmount가 없으면(exact-in) 응답은 이전과 같다.
 // - 제어: `POST /__control/rules`(JSON 규칙 배열로 교체), `DELETE /__control`(규칙·기록 초기화), `GET /__control/requests`(기록).
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 
@@ -38,6 +41,10 @@ export type ZeroExStubRule = {
   tokens?: ZeroExStubRouteToken[];
   // 상류 HTTP 오류 표본용 상태 코드.
   status?: number;
+  // 받는 금액 지정(쿼리에 buyAmount) 요청의 예상 보낼 양. 그 요청에는 필수이고, 보내는 금액 지정 요청에는 쓰지 않는다.
+  sellAmount?: string;
+  // 받는 금액 지정 요청의 최대 지불량. 생략하면 sellAmount, null이면 필드 없음. 보내는 금액 지정 요청에는 쓰지 않는다.
+  maxSellAmount?: string | null;
 };
 
 export type ZeroExStubRequest = {
@@ -84,6 +91,11 @@ function respondQuote(res: ServerResponse, kind: "price" | "quote", query: URLSe
     res.end("stub error");
     return;
   }
+  const exactOutBuyAmount = query.get("buyAmount");
+  if (exactOutBuyAmount !== null) {
+    respondExactOutQuote(res, kind, rule, sellToken, buyToken, exactOutBuyAmount);
+    return;
+  }
 
   const nativeIn = sellToken === NATIVE;
   const body: Record<string, unknown> = {
@@ -126,6 +138,72 @@ function respondQuote(res: ServerResponse, kind: "price" | "quote", query: URLSe
           buyToken as Address,
           BigInt(rule.buyAmount),
         ],
+      }),
+      // 앱이 싣지 않아야 하는 값(zerox-quote DoD-19). 실제 응답처럼 둔다.
+      gas: "1",
+      gasPrice: "1",
+      value: nativeIn ? sellAmount : "0",
+    };
+  }
+  sendJson(res, 200, body);
+}
+
+// 받는 금액 지정 응답. 필드 구성은 보내는 금액 지정 응답에 `maxSellAmount`를 더한 것이다.
+function respondExactOutQuote(
+  res: ServerResponse,
+  kind: "price" | "quote",
+  rule: ZeroExStubRule,
+  sellToken: string,
+  buyToken: string,
+  buyAmount: string,
+): void {
+  if (rule.sellAmount === undefined) {
+    res.writeHead(500, { "content-type": "text/plain" });
+    res.end("stub rule missing sellAmount for buyAmount request");
+    return;
+  }
+  const sellAmount = rule.sellAmount;
+  const maxSellAmount = rule.maxSellAmount === undefined ? sellAmount : rule.maxSellAmount;
+  const nativeIn = sellToken === NATIVE;
+  const body: Record<string, unknown> = {
+    blockNumber: "0",
+    buyAmount,
+    buyToken,
+    sellAmount,
+    sellToken,
+    maxSellAmount,
+    minBuyAmount: buyAmount,
+    liquidityAvailable: true,
+    allowanceTarget: nativeIn ? null : ALLOWANCE_HOLDER,
+    fees: { integratorFee: null, zeroExFee: null, gasFee: null },
+    issues: {
+      allowance: null,
+      balance: null,
+      simulationIncomplete: false,
+      invalidSourcesPassed: [],
+    },
+    route: {
+      fills: rule.fills ?? [
+        { from: sellToken, to: buyToken, source: "E2E_Stub", proportionBps: "10000" },
+      ],
+      tokens: rule.tokens ?? [
+        { address: sellToken, symbol: "SELL" },
+        { address: buyToken, symbol: "BUY" },
+      ],
+    },
+    totalNetworkFee: null,
+    zid: ZID,
+  };
+  if (maxSellAmount === null) {
+    delete body.maxSellAmount;
+  }
+  if (kind === "quote") {
+    body.transaction = {
+      to: ALLOWANCE_HOLDER,
+      data: encodeFunctionData({
+        abi: fakeSwapAbi,
+        functionName: "fakeSwap",
+        args: [sellToken as Address, BigInt(sellAmount), buyToken as Address, BigInt(buyAmount)],
       }),
       // 앱이 싣지 않아야 하는 값(zerox-quote DoD-19). 실제 응답처럼 둔다.
       gas: "1",

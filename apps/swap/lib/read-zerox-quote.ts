@@ -1,6 +1,6 @@
 import {
+  type ZeroExAnyQuoteRequest,
   type ZeroExParsedQuote,
-  type ZeroExQuoteRequest,
   getZeroExQuoteUrl,
   parseZeroExQuoteResponse,
 } from "@/lib/zerox-quote";
@@ -19,11 +19,11 @@ export type ZeroExReadResult =
 const UNAVAILABLE: ZeroExReadResult = { status: "unavailable" };
 
 /**
- * 0x 프록시(`/api/0x/[chainId]/price|quote`)로 견적 1회를 읽는다.
+ * 0x 프록시(`/api/0x/[chainId]/price|quote`)로 견적 1회를 읽는다. 요청은 보내는 금액 지정과 받는 금액 지정 모두 받는다.
  * 실패는 throw하지 않고 결과로 나눈다. 단 `signal`이 중단되면 그 오류를 그대로 throw한다(취소된 요청).
  */
 export async function readZeroExQuote(
-  request: ZeroExQuoteRequest,
+  request: ZeroExAnyQuoteRequest,
   signal?: AbortSignal,
 ): Promise<ZeroExReadResult> {
   let response: Response;

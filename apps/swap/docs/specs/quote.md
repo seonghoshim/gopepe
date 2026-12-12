@@ -1,7 +1,7 @@
 # 스펙: quote (QuoterV2 견적·가격 영향·수수료 티어)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-13
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -49,11 +49,11 @@
 
 ### 3.2 견적 표시
 
-- DoD-11: `success`이면 받는 칸에 예상 수령량을 `formatTokenAmount` 형식으로 표시한다 — 검증: 통합 테스트, E2E [제안 후 승인]
+- DoD-11: `success`이면 받는 칸에 예상 수령량을 `formatTokenAmount` 형식으로 표시한다 — 검증: 통합 테스트, E2E [제안 후 승인] → exact-output AC-003으로 한정: `exact-in`에만 적용하고 `exact-out`은 받는 칸이 지정 금액이고, 예상 보낼 양을 보내는 칸에 `formatTokenAmount` 형식으로 표시한다. 두 방향 모두 견적으로 채운 칸에 포커스가 있는 동안은 천 단위 쉼표를 뺀 값으로 표시한다(exact-output AC-031)
 - DoD-12: `success`이면 `quote-details`에 예상 수령량, 가격 영향, 수수료 티어 행을 표시한다 — 검증: 통합 테스트, E2E [제안 후 승인]
 - DoD-13: `success`이면 환율 행 `quote-rate`를 표시한다 — 검증: 통합 테스트 [제안 후 승인]
-- DoD-14: `idle`이면 `quote-details`를 렌더링하지 않고 받는 칸은 빈 값(placeholder `0`)이다 — 검증: 통합 테스트 [제안 후 승인]
-- DoD-15: `loading`이면 받는 칸 금액, 환율 행, 견적 정보 행 값 자리에 `quote-skeleton`을 표시한다 — 검증: 통합 테스트 [제안 후 승인]
+- DoD-14: `idle`이면 `quote-details`를 렌더링하지 않고 받는 칸은 빈 값(placeholder `0`)이다 — 검증: 통합 테스트 [제안 후 승인] → exact-output AC-003으로 한정: `exact-in`에만 적용하고 `exact-out`은 받는 칸이 지정 금액이고, `idle`이면 보내는 칸이 빈 값이다
+- DoD-15: `loading`이면 받는 칸 금액, 환율 행, 견적 정보 행 값 자리에 `quote-skeleton`을 표시한다 — 검증: 통합 테스트 [제안 후 승인] → exact-output AC-003으로 한정: `exact-in`에만 적용하고 `exact-out`은 받는 칸 대신 보내는 칸 금액에 `quote-skeleton`을 표시한다
 - DoD-40: `idle`, `no-route`, `error`이면 `quote-rate`를 렌더링하지 않는다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-16: 가격 영향은 받는 토큰 기준으로 `(slot0 가격으로 받을 양 − 예상 수령량) / slot0 가격으로 받을 양 × 10000 − fee / 100` bps다. `slot0`은 견적 직전 고른 티어 풀의 값이다 — 검증: 단위 테스트 [제안 후 승인]
 - DoD-17: 가격 영향 등급은 표시값(퍼센트 소수 2자리 버림) 기준으로 3% 이하면 `normal`, 3% 초과 15% 이하면 `warning`, 15% 초과면 `error`이며, 음수는 `normal`이다 — 검증: 단위 테스트, 통합 테스트 (`data-severity`) [제안 후 승인]
@@ -77,7 +77,7 @@
 
 ### 3.4 주 버튼
 
-- DoD-31: `restoring`, `disconnected`, `select-token`, `enter-amount`, `insufficient-balance`는 F2의 판정 순서대로 견적 상태보다 앞선다 — 검증: 통합 테스트 [제안 후 승인]
+- DoD-31: `restoring`, `disconnected`, `select-token`, `enter-amount`, `insufficient-balance`는 F2의 판정 순서대로 견적 상태보다 앞선다 — 검증: 통합 테스트 [제안 후 승인] → exact-output AC-019로 한정: `insufficient-balance`가 견적 상태보다 앞서는 순서는 `exact-in`에만 적용하고 `exact-out`은 견적 `success` 뒤 최대 지불량으로 판정한다(EC-09)
 - DoD-32: DoD-31에 해당하지 않고 견적이 `loading`이면 `quoting`이다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-33: DoD-31에 해당하지 않고 견적이 `no-route`이면 `no-route`다 — 검증: 통합 테스트, E2E [제안 후 승인]
 - DoD-34: DoD-31에 해당하지 않고 견적이 `error`이면 `quote-error`다 — 검증: 통합 테스트 [제안 후 승인]

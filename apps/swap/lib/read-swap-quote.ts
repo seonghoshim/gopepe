@@ -4,10 +4,13 @@ import { multicall } from "viem/actions";
 import { CONTRACTS_BY_CHAIN } from "@/config/contracts";
 import { FEE_TIERS, type FeeTier, quoterV2Abi, uniswapV3PoolAbi } from "@/config/uniswap-v3";
 import {
+  type ExactOutputFeeTierQuoteResult,
+  type ExactOutputQuoteRequest,
   type FeeTierQuoteResult,
   type PoolSlot0Result,
   type SwapQuoteRequest,
   type SwapQuoteResult,
+  buildExactOutputSwapQuote,
   buildSwapQuote,
   getPoolAddress,
 } from "@/lib/swap-quote";
@@ -24,7 +27,7 @@ const NO_SQRT_PRICE_LIMIT = 0n;
 // 요청 자체(aggregate3 `eth_call`)가 실패하면 viem은 모든 결과에 aggregate3 호출 오류를 넣는다.
 function isSubcallFailure(
   error: unknown,
-  functionName: "slot0" | "quoteExactInputSingle",
+  functionName: "slot0" | "quoteExactInputSingle" | "quoteExactOutputSingle",
 ): boolean {
   return error instanceof ContractFunctionExecutionError && error.functionName === functionName;
 }
@@ -90,4 +93,79 @@ export async function readSwapQuote(
   });
 
   return buildSwapQuote({ tokenIn, tokenOut, amountIn, quotes, slot0 });
+}
+
+/**
+ * 받는 금액 지정 견적의 QuoterV2 하위 호출 목록. `FEE_TIERS` 순서(100·500·3000·10000)로 티어마다
+ * `quoteExactOutputSingle({ tokenIn, tokenOut, amount: 지정 받는 금액, fee, sqrtPriceLimitX96: 0 })` 하나다(AC-008).
+ */
+export function getExactOutputQuoteContracts(request: ExactOutputQuoteRequest) {
+  const { chainId, tokenIn, tokenOut, amountOut } = request;
+  const { quoterV2 } = CONTRACTS_BY_CHAIN[chainId];
+  return FEE_TIERS.map((fee) => ({
+    address: quoterV2,
+    abi: quoterV2Abi,
+    functionName: "quoteExactOutputSingle" as const,
+    args: [
+      { tokenIn, tokenOut, amount: amountOut, fee, sqrtPriceLimitX96: NO_SQRT_PRICE_LIMIT },
+    ] as const,
+  }));
+}
+
+/**
+ * 받는 금액 지정 견적 1회를 읽는다(exact-output 스펙 AC-008·016).
+ * 네 티어 풀의 `slot0`과 선택 체인 QuoterV2의 네 티어 `quoteExactOutputSingle`을
+ * `allowFailure: true` aggregate3 `eth_call` 1회로 묶어 보낸다. 클라이언트의 multicall 묶음 설정은 끈 사본을 쓴다.
+ * 하위 호출 실패는 그 티어의 revert로 보고 후보에서 뺀다(지정량을 채우지 못하는 티어 포함, EC-01).
+ * 요청 자체가 실패하거나 고른 티어의 `slot0`이 실패하면 throw한다.
+ */
+export async function readExactOutputSwapQuote(
+  client: TokenBalanceClient,
+  request: ExactOutputQuoteRequest,
+): Promise<SwapQuoteResult> {
+  const { chainId, tokenIn, tokenOut, amountOut } = request;
+
+  const slot0Contracts = FEE_TIERS.map((fee) => ({
+    address: getPoolAddress({ chainId, tokenA: tokenIn, tokenB: tokenOut, fee }),
+    abi: uniswapV3PoolAbi,
+    functionName: "slot0" as const,
+  }));
+  const quoteContracts = getExactOutputQuoteContracts(request);
+
+  const results = await multicall(withoutMulticallBatching(client), {
+    contracts: [...slot0Contracts, ...quoteContracts],
+    allowFailure: true,
+    batchSize: SWAP_QUOTE_MULTICALL_BATCH_SIZE,
+  });
+
+  const slot0 = {} as Record<FeeTier, PoolSlot0Result>;
+  const quotes = {} as Record<FeeTier, ExactOutputFeeTierQuoteResult>;
+
+  FEE_TIERS.forEach((fee, index) => {
+    const slot0Result = results[index];
+    if (slot0Result.status === "success") {
+      const [sqrtPriceX96] = slot0Result.result as readonly [bigint, ...unknown[]];
+      slot0[fee] = { status: "ok", sqrtPriceX96 };
+    } else if (isSubcallFailure(slot0Result.error, "slot0")) {
+      slot0[fee] = { status: "revert" };
+    } else {
+      throw slot0Result.error;
+    }
+
+    const quoteResult = results[FEE_TIERS.length + index];
+    if (quoteResult.status === "success") {
+      const [amountIn, sqrtPriceX96After] = quoteResult.result as readonly [
+        bigint,
+        bigint,
+        ...unknown[],
+      ];
+      quotes[fee] = { status: "ok", amountIn, sqrtPriceX96After };
+    } else if (isSubcallFailure(quoteResult.error, "quoteExactOutputSingle")) {
+      quotes[fee] = { status: "revert" };
+    } else {
+      throw quoteResult.error;
+    }
+  });
+
+  return buildExactOutputSwapQuote({ tokenIn, tokenOut, amountOut, quotes, slot0 });
 }
