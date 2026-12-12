@@ -30,7 +30,7 @@
 | 네트워크 | Ethereum, Base, Arbitrum 메인넷                                             |
 | 지갑     | EIP-6963을 지원하는 브라우저 확장 지갑 (MetaMask 등)                        |
 | 토큰     | 체인별 기본 토큰 목록 (Ethereum 약 480개, Arbitrum 약 230개, Base 약 200개) |
-| 스왑     | Uniswap V3 단일 홉, 보내는 금액 지정(exactInput), ETH ↔ WETH 전환           |
+| 스왑     | V3 단일 홉·0x, 보내는·받는 금액 지정(exactInput·exactOutput), ETH↔WETH 전환 |
 
 ## 기술 스택
 

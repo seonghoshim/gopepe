@@ -267,6 +267,132 @@ export function encodeSwapTransactionCalldata({ args }: Pick<SwapTransactionRequ
   return encodeFunctionData({ abi: swapRouter02Abi, functionName: "multicall", args });
 }
 
+// ─── 받는 금액 지정 swap (exact-output) ─────────────────────────────
+
+// SwapRouter02 `IV3SwapRouter.ExactOutputSingleParams`.
+export type ExactOutputSingleParams = {
+  tokenIn: Address;
+  tokenOut: Address;
+  fee: FeeTier;
+  recipient: Address;
+  amountOut: bigint;
+  amountInMaximum: bigint;
+  sqrtPriceLimitX96: bigint;
+};
+
+export type BuildExactOutputSingleParamsInput = {
+  chainId: SupportedChainId;
+  tokenIn: Pick<Token, "address">;
+  tokenOut: Pick<Token, "address">;
+  // `quote.fee`.
+  fee: FeeTier;
+  recipient: Address;
+  // 지정 받는 금액.
+  amountOut: bigint;
+  // 최대 지불량(`useAmountInMaximum()`).
+  amountInMaximum: bigint;
+};
+
+/**
+ * `exactOutputSingle` 인자(exact-output 스펙 AC-021). 토큰 주소는 견적과 같이 ETH를 선택 체인의 WETH로 바꾸고,
+ * `sqrtPriceLimitX96`는 0이다.
+ */
+export function buildExactOutputSingleParams({
+  chainId,
+  tokenIn,
+  tokenOut,
+  fee,
+  recipient,
+  amountOut,
+  amountInMaximum,
+}: BuildExactOutputSingleParamsInput): ExactOutputSingleParams {
+  const tokens = resolveQuoteTokens({ chainId, tokenIn, tokenOut });
+  return {
+    tokenIn: tokens.tokenIn,
+    tokenOut: tokens.tokenOut,
+    fee,
+    recipient,
+    amountOut,
+    amountInMaximum,
+    sqrtPriceLimitX96: 0n,
+  };
+}
+
+/**
+ * SwapRouter02 `exactOutputSingle(params)` calldata.
+ */
+export function encodeExactOutputSingleCalldata(params: ExactOutputSingleParams): Hex {
+  return encodeFunctionData({
+    abi: swapRouter02Abi,
+    functionName: "exactOutputSingle",
+    args: [params],
+  });
+}
+
+/**
+ * SwapRouter02 `refundETH()` calldata. 라우터에 남은 ETH를 호출자에게 돌려준다(exact-output 스펙 AC-022).
+ */
+export function encodeRefundEthCalldata(): Hex {
+  return encodeFunctionData({ abi: swapRouter02Abi, functionName: "refundETH" });
+}
+
+export type ExactOutputSwapTransactionParams = {
+  chainId: SupportedChainId;
+  tokenIn: Pick<Token, "address">;
+  tokenOut: Pick<Token, "address">;
+  // `quote.fee`.
+  fee: FeeTier;
+  // 연결 계정. 받는 토큰이 ETH이면 `unwrapWETH9`의 recipient, 아니면 `exactOutputSingle`의 recipient다.
+  account: Address;
+  // 지정 받는 금액.
+  amountOut: bigint;
+  // 최대 지불량(`useAmountInMaximum()`).
+  amountInMaximum: bigint;
+  // `getSwapDeadline`으로 전송 직전에 정한 값.
+  deadline: bigint;
+};
+
+/**
+ * 받는 금액 지정 swap 트랜잭션 요청(exact-output 스펙 AC-021~023). 토큰 주소는 ETH를 선택 체인의 WETH로 바꾼다.
+ * - 보내는 토큰이 ETH: `multicall(deadline, [exactOutputSingle(params), refundETH()])`, `value`는 최대 지불량(AC-022).
+ * - 받는 토큰이 ETH: `params.recipient`를 `ADDRESS_THIS`로 두고
+ *   `multicall(deadline, [exactOutputSingle(params), unwrapWETH9(amountOut, account)])`, `value` 없음(AC-023).
+ * - ERC-20 ↔ ERC-20: `multicall(deadline, [exactOutputSingle(params)])`, `value` 없음(AC-021).
+ * calldata는 `encodeSwapTransactionCalldata`로 만든다.
+ */
+export function buildExactOutputSwapTransactionRequest({
+  chainId,
+  tokenIn,
+  tokenOut,
+  fee,
+  account,
+  amountOut,
+  amountInMaximum,
+  deadline,
+}: ExactOutputSwapTransactionParams): SwapTransactionRequest {
+  const ethIn = isNativeToken(tokenIn);
+  const ethOut = isNativeToken(tokenOut);
+  const params = buildExactOutputSingleParams({
+    chainId,
+    tokenIn,
+    tokenOut,
+    fee,
+    recipient: ethOut ? ADDRESS_THIS : account,
+    amountOut,
+    amountInMaximum,
+  });
+  const calls: Hex[] = [encodeExactOutputSingleCalldata(params)];
+  if (ethIn) calls.push(encodeRefundEthCalldata());
+  if (ethOut) {
+    calls.push(encodeUnwrapWeth9Calldata({ amountMinimum: amountOut, recipient: account }));
+  }
+  return {
+    to: CONTRACTS_BY_CHAIN[chainId].swapRouter02,
+    args: [deadline, calls],
+    value: ethIn ? amountInMaximum : undefined,
+  };
+}
+
 // ─── wrap·unwrap (F7) ──────────────────────────────────────────────
 
 export type WethTransactionParams = {

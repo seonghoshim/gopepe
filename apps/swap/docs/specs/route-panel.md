@@ -2,7 +2,7 @@
 
 - 상태: 완료
 - Interview session: claude:0912b229-e32e-485f-95fe-89caeaadeb65 (동일 세션, 결산 확정 2026-12-07, 경로 없음 패널 추가 결정 2026-12-08)
-- 최종 갱신: 2026-12-08
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -28,7 +28,7 @@ F13 `zerox-quote`의 견적 정보에는 경로를 한 줄로 요약하고, 0x �
 ### 3.2 견적 정보의 경로 줄
 
 - **AC-003:** 견적 정보의 경로 줄(`quote-route`)은 요약만 보여 준다. 누를 수 있는 버튼이 아니고, `aria-expanded` 속성이 없으며, `quote-route-details`와 `quote-route-fill`을 렌더링하지 않는다.
-- **AC-004:** `quote-route`의 data 속성(`data-source`·`data-fee`·`data-via`·`data-advantage-raw`·`data-zerox`)과 요약 문구(선택 경로 이름, 수수료 티어 또는 경유 토큰, 더 받는 양 또는 승인된 경로로 적게 받는 양)는 F13 DoD-10~14, EC-21·25·28과 같다.
+- **AC-004:** `quote-route`의 data 속성(`data-source`·`data-fee`·`data-via`·`data-advantage-raw`·`data-zerox`)과 요약 문구(선택 경로 이름, 수수료 티어 또는 경유 토큰, 더 받는 양 또는 승인된 경로로 적게 받는 양)는 F13 DoD-10~14, EC-21·25·28과 같다. → exact-output AC-015로 한정: `exact-in`에만 적용하고 `exact-out`은 요약 문구와 `data-advantage-raw`가 더 받는 양 대신 덜 보내는 양(승인된 경로면 더 보내는 양)이다
 
 ### 3.3 패널 머리
 
@@ -51,7 +51,7 @@ F13 `zerox-quote`의 견적 정보에는 경로를 한 줄로 요약하고, 0x �
 
 ### 3.6 다른 경로 비교
 
-- **AC-015:** 다른 경로의 견적이 성공했으면 다른 경로 영역에 AC-008~014와 같은 형식의 경로 그림을 선택 경로보다 흐리게 그리고, 그 경로의 예상 수령량을 견적 정보의 예상 수령량(`quote-amount-out`)과 같은 형식(예: `2,948.30 USDC`)으로 표시한다(`route-panel-amount[data-amount-raw]`, raw 정수 문자열). 0x가 선택돼도 V3를, V3가 선택돼도 0x를 보여 준다. 지갑 복원 중(EC-05)에는 다른 경로 영역을 렌더링하지 않는다.
+- **AC-015:** 다른 경로의 견적이 성공했으면 다른 경로 영역에 AC-008~014와 같은 형식의 경로 그림을 선택 경로보다 흐리게 그리고, 그 경로의 예상 수령량을 견적 정보의 예상 수령량(`quote-amount-out`)과 같은 형식(예: `2,948.30 USDC`)으로 표시한다(`route-panel-amount[data-amount-raw]`, raw 정수 문자열). 0x가 선택돼도 V3를, V3가 선택돼도 0x를 보여 준다. 지갑 복원 중(EC-05)에는 다른 경로 영역을 렌더링하지 않는다. → exact-output AC-015로 한정: `exact-in`에만 적용하고 `exact-out`은 다른 경로의 예상 수령량 대신 예상 보낼 양을 보내는 토큰 단위로 표시한다(`route-panel-amount[data-amount-raw]`)
 - **AC-016:** 다른 경로의 견적이 없으면 다른 경로 영역에 그림과 수령량 대신 안내 한 줄(`route-panel-unavailable[data-reason]`)을 표시한다. 문구는 아래와 같다.
 
   | 다른 경로 | 결과 | `data-reason` | 문구 |

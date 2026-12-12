@@ -18,15 +18,17 @@ import { useConfig } from "wagmi";
 import { sendCalls, sendTransaction, waitForCallsStatus, writeContract } from "wagmi/actions";
 
 import type { SupportedChainId } from "@/config/chains";
+import type { TradeType } from "@/lib/swap-quote";
 
 import { swapRouter02Abi } from "@/config/uniswap-v3";
 import { wethAbi } from "@/config/weth";
+import { useAmountInMaximum } from "@/hooks/use-amount-in-maximum";
 import { useAmountOutMinimum } from "@/hooks/use-amount-out-minimum";
 import { useEnsureChain } from "@/hooks/use-ensure-chain";
 import { CARD_BALANCE_QUERY_KEY, getCardBalanceQueryKey } from "@/hooks/use-token-balance";
 import { invalidateTokenAllowance } from "@/hooks/use-token-allowance-read";
 import { useWalletRestore } from "@/hooks/use-wallet-restore";
-import { buildBatchCalls } from "@/lib/batch-calls";
+import { buildBatchCalls, buildExactOutputBatchCalls } from "@/lib/batch-calls";
 import {
   type PrimaryButtonState,
   type SwapExecutionPhase,
@@ -35,6 +37,7 @@ import {
 } from "@/lib/primary-button-state";
 import {
   buildApproveRequest,
+  buildExactOutputSwapTransactionRequest,
   buildSwapTransactionRequest,
   buildUnwrapRequest,
   buildWrapRequest,
@@ -121,6 +124,29 @@ const IDLE_EXECUTION: ExecutionState = {
   result: null,
 };
 
+// 클릭 시점 swap·batch 금액. 보내는 금액 지정은 보내는 금액과 최소 수령량, 받는 금액 지정은 지정 받는 금액과
+// 최대 지불량이다(exact-output AC-021·025). 필요한 값이 없으면 `null`이라 보내지 않는다.
+type SwapAmountsAtClick =
+  | { tradeType: "exact-in"; amountInRaw: bigint; amountOutMinimum: bigint }
+  | { tradeType: "exact-out"; amountOut: bigint; amountInMaximum: bigint };
+
+function getSwapAmountsAtClick(snapshot: {
+  tradeType: TradeType;
+  amountInRaw: bigint | null;
+  amountOutMinimum: bigint | null;
+  amountOutRaw: bigint | null;
+  amountInMaximum: bigint | null;
+}): SwapAmountsAtClick | null {
+  if (snapshot.tradeType === "exact-out") {
+    const { amountOutRaw, amountInMaximum } = snapshot;
+    if (amountOutRaw === null || amountInMaximum === null) return null;
+    return { tradeType: "exact-out", amountOut: amountOutRaw, amountInMaximum };
+  }
+  const { amountInRaw, amountOutMinimum } = snapshot;
+  if (amountInRaw === null || amountOutMinimum === null) return null;
+  return { tradeType: "exact-in", amountInRaw, amountOutMinimum };
+}
+
 const SwapExecutionContext = createContext<SwapExecutionValue | null>(null);
 
 /**
@@ -143,6 +169,11 @@ const SwapExecutionContext = createContext<SwapExecutionValue | null>(null);
  * - revert·영수증 대기 reject·교체: allowance와 잔액을 무효화하고 기다리지 않은 채 결과를 기록하고 `idle`로 돌아간다(EC-4, EC-5, F6 EC-7·8·9·11).
  * - 트랜잭션을 보내지 못한 종료는 다시 읽지 않고 `idle`로 돌아간다. 체인 확인 단계 오류는 `rejected`·`chain-switch-failed`,
  *   전송 단계 오류는 `rejected`·`send-failed`로 기록하고(F6 EC-1~4), 체인 불일치(EC-21)는 결과 없이 끝난다(F6 EC-6).
+ * - 받는 금액 지정(exact-output 스펙 AC-018~026, EC-06~08): 주 버튼 판정에 `exactOut`을 넘기고, 클릭 시점의
+ *   지정 받는 금액·최대 지불량·경로로 조립한다. approve·batch의 비교 금액은 최대 지불량이고, V3 swap은
+ *   `buildExactOutputSwapTransactionRequest`(ETH 보내기는 `refundETH`, `value`는 최대 지불량), V3 batch는
+ *   `buildExactOutputBatchCalls`, 0x는 클릭 시점 `transaction` 그대로, wrap·unwrap 금액은 지정 받는 금액이다.
+ *   revert는 다른 실패와 같이 금액을 비우지 않으므로 입력과 방향이 남는다(EC-06).
  * - batch(batch-calls 스펙): 클릭 시점 주 버튼이 `batch-ready`일 때만 approve와 swap을 `wallet_sendCalls` 한 번으로
  *   보낸다(`forceAtomic: true`, `experimental_fallback` 없음). 체인 확인·체인 비교 단계는 다른 kind와 같다(DoD-11, EC-11).
  *   배치 미지원 code로 실패하면 그 계정·체인을 강등한다(EC-7·8). 배치 id를 받으면 `batching`이고, 상태 코드가 1xx가 아닐 때까지
@@ -156,12 +187,13 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { selectedChainId, getSelectedChainId } = useSelectedChain();
   const { status: walletStatus, address: account } = useWalletRestore();
-  const { chainId, tokenIn, tokenOut, amountInRaw } = useSwapForm();
+  const { chainId, tokenIn, tokenOut, amountInRaw, tradeType, amountOutRaw } = useSwapForm();
   const { clearAmountInput } = useSwapFormAppActions();
   const userChangeCount = useSwapFormUserChangeCount();
   const { in: balanceInRaw } = useSwapFormBalances();
   const quote = useSwapQuote();
   const amountOutMinimum = useAmountOutMinimum();
+  const amountInMaximum = useAmountInMaximum();
   const allowance = useTokenAllowance();
   const ensureChain = useEnsureChain();
   const { available: batchAvailable, markUnsupported } = useBatchCapability();
@@ -187,6 +219,8 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       amountOutMinimum,
       allowance,
       batchAvailable,
+      // 받는 금액 지정이면 최대 지불량 기준으로 판정한다(exact-output AC-018~020). 주 버튼과 같은 인자다.
+      exactOut: tradeType === "exact-out" ? { amountOutRaw, amountInMaximum } : undefined,
     }),
   );
 
@@ -201,6 +235,9 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
     balanceInRaw,
     quote,
     amountOutMinimum,
+    tradeType,
+    amountOutRaw,
+    amountInMaximum,
     allowance,
     clearAmountInput,
     ensureChain,
@@ -401,9 +438,11 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       chainId: txChainId,
       account: txAccount,
       tokenIn: token,
-      amountInRaw: amount,
       balanceInRaw: balanceAtClick,
     } = snapshot;
+    // 받는 금액 지정이면 0 초기화 판정의 비교 금액은 클릭 시점 최대 지불량이다(exact-output AC-020).
+    const amount =
+      snapshot.tradeType === "exact-out" ? snapshot.amountInMaximum : snapshot.amountInRaw;
     const currentAllowance = snapshot.allowance.allowance;
     if (!txAccount || !token || amount === null || currentAllowance === null) return;
 
@@ -456,17 +495,15 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       account: txAccount,
       tokenIn: inToken,
       tokenOut: outToken,
-      amountInRaw: amount,
       quote: quoteState,
-      amountOutMinimum: minimum,
     } = snapshot;
+    const amounts = getSwapAmountsAtClick(snapshot);
     if (
       !txAccount ||
       !inToken ||
       !outToken ||
-      amount === null ||
-      quoteState.status !== "success" ||
-      minimum === null
+      amounts === null ||
+      quoteState.status !== "success"
     ) {
       return;
     }
@@ -500,17 +537,30 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       txChainId,
       txAccount,
       () => {
-        // deadline은 전송 직전 시각으로 정한다(DoD-17). 나머지 인자는 클릭 시점 값이다.
-        const request = buildSwapTransactionRequest({
-          chainId: txChainId,
-          tokenIn: inToken,
-          tokenOut: outToken,
-          fee,
-          account: txAccount,
-          amountInRaw: amount,
-          amountOutMinimum: minimum,
-          deadline: getSwapDeadline(Date.now()),
-        });
+        // deadline은 전송 직전 시각으로 정한다(DoD-17, exact-output EC-07). 나머지 인자는 클릭 시점 값이다.
+        const deadline = getSwapDeadline(Date.now());
+        const request =
+          amounts.tradeType === "exact-out"
+            ? buildExactOutputSwapTransactionRequest({
+                chainId: txChainId,
+                tokenIn: inToken,
+                tokenOut: outToken,
+                fee,
+                account: txAccount,
+                amountOut: amounts.amountOut,
+                amountInMaximum: amounts.amountInMaximum,
+                deadline,
+              })
+            : buildSwapTransactionRequest({
+                chainId: txChainId,
+                tokenIn: inToken,
+                tokenOut: outToken,
+                fee,
+                account: txAccount,
+                amountInRaw: amounts.amountInRaw,
+                amountOutMinimum: amounts.amountOutMinimum,
+                deadline,
+              });
         return writeContract(config, {
           address: request.to,
           abi: swapRouter02Abi,
@@ -531,7 +581,10 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
     if (lockRef.current) return;
     const snapshot = latestRef.current;
     if (snapshot.primaryState !== "wrap-ready") return;
-    const { chainId: txChainId, account: txAccount, amountInRaw: amount } = snapshot;
+    const { chainId: txChainId, account: txAccount } = snapshot;
+    // 받는 금액 지정이면 1:1이라 금액은 지정 받는 금액이다(exact-output AC-026).
+    const amount =
+      snapshot.tradeType === "exact-out" ? snapshot.amountOutRaw : snapshot.amountInRaw;
     if (!txAccount || amount === null) return;
 
     const request = buildWrapRequest({ chainId: txChainId, amountInRaw: amount });
@@ -559,7 +612,10 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
     if (lockRef.current) return;
     const snapshot = latestRef.current;
     if (snapshot.primaryState !== "unwrap-ready") return;
-    const { chainId: txChainId, account: txAccount, amountInRaw: amount } = snapshot;
+    const { chainId: txChainId, account: txAccount } = snapshot;
+    // 받는 금액 지정이면 1:1이라 금액은 지정 받는 금액이다(exact-output AC-026).
+    const amount =
+      snapshot.tradeType === "exact-out" ? snapshot.amountOutRaw : snapshot.amountInRaw;
     if (!txAccount || amount === null) return;
 
     const request = buildUnwrapRequest({ chainId: txChainId, amountInRaw: amount });
@@ -710,22 +766,23 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
       account: txAccount,
       tokenIn: inToken,
       tokenOut: outToken,
-      amountInRaw: amount,
       quote: quoteState,
-      amountOutMinimum: minimum,
     } = snapshot;
+    const amounts = getSwapAmountsAtClick(snapshot);
     const currentAllowance = snapshot.allowance.allowance;
     if (
       !txAccount ||
       !inToken ||
       !outToken ||
-      amount === null ||
+      amounts === null ||
       quoteState.status !== "success" ||
-      minimum === null ||
       currentAllowance === null
     ) {
       return;
     }
+    // approve 0 초기화 판정의 비교 금액. 받는 금액 지정이면 최대 지불량이다(exact-output AC-020·025).
+    const approveCompareAmount =
+      amounts.tradeType === "exact-out" ? amounts.amountInMaximum : amounts.amountInRaw;
 
     // 0x 경로: [approve(allowanceTarget)…, 0x transaction]을 한 번에 보낸다(zerox-quote DoD-21). 값은 클릭 시점 견적이다.
     if (quoteState.quote.source === "0x") {
@@ -737,7 +794,7 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
           token: inToken.address,
           allowanceTarget,
           allowance: currentAllowance,
-          amountInRaw: amount,
+          amountInRaw: approveCompareAmount,
           transaction,
         });
         const { id } = await sendCalls(config, {
@@ -755,19 +812,36 @@ export function SwapExecutionProvider({ children }: { children: ReactNode }) {
     const fee = quoteState.quote.fee;
 
     await executeBatch(txChainId, txAccount, async () => {
-      const calls = buildBatchCalls({
-        chainId: txChainId,
-        token: inToken.address,
-        allowance: currentAllowance,
-        swap: {
-          tokenOut: outToken,
-          fee,
-          account: txAccount,
-          amountInRaw: amount,
-          amountOutMinimum: minimum,
-          deadline: getSwapDeadline(Date.now()),
-        },
-      });
+      // deadline만 전송 직전 시각이다(exact-output EC-07).
+      const deadline = getSwapDeadline(Date.now());
+      const calls =
+        amounts.tradeType === "exact-out"
+          ? buildExactOutputBatchCalls({
+              chainId: txChainId,
+              token: inToken.address,
+              allowance: currentAllowance,
+              swap: {
+                tokenOut: outToken,
+                fee,
+                account: txAccount,
+                amountOut: amounts.amountOut,
+                amountInMaximum: amounts.amountInMaximum,
+                deadline,
+              },
+            })
+          : buildBatchCalls({
+              chainId: txChainId,
+              token: inToken.address,
+              allowance: currentAllowance,
+              swap: {
+                tokenOut: outToken,
+                fee,
+                account: txAccount,
+                amountInRaw: amounts.amountInRaw,
+                amountOutMinimum: amounts.amountOutMinimum,
+                deadline,
+              },
+            });
       const { id } = await sendCalls(config, {
         account: txAccount,
         chainId: txChainId,

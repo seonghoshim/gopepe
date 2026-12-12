@@ -1,7 +1,7 @@
 # 스펙: usd-price (달러 환산과 공유 가격 소스)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-22
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -60,7 +60,7 @@
 
 ### 3.3 화면 표시
 
-- DoD-16: 보내는 칸에 토큰과 0보다 큰 금액이 있고 단가가 `success`이면 `usd-value[data-side=in]`은 `data-state=success`이고 `data-usd-micros`는 `toUsdMicros(amountInRaw, 보내는 토큰 단가)`다 — 검증: 통합 테스트 [사용자 결정]
+- DoD-16: 보내는 칸에 토큰과 0보다 큰 금액이 있고 단가가 `success`이면 `usd-value[data-side=in]`은 `data-state=success`이고 `data-usd-micros`는 `toUsdMicros(amountInRaw, 보내는 토큰 단가)`다 — 검증: 통합 테스트 [사용자 결정] → exact-output AC-017로 한정: `exact-in`에만 적용하고 `exact-out`은 보내는 칸 USD를 예상 보낼 양으로 계산하고, 받는 칸 USD는 지정 받는 금액으로 계산한다
 - DoD-17: 견적이 `success`이고 받는 토큰 단가가 `success`이면 `usd-value[data-side=out]`은 `data-state=success`이고 `data-usd-micros`는 `toUsdMicros(amountOut, 받는 토큰 단가)`다 — 검증: 통합 테스트 [사용자 결정]
 - DoD-18: ETH ↔ WETH(`wrap`)에서는 보내는·받는 `usd-value`가 모두 WETH 단가로 계산한 같은 `data-usd-micros`다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-19: 연결 상태에서 카드 잔액이 0보다 크고 그 토큰 단가가 `success`이면 `balance-usd`의 `data-usd-micros`는 `toUsdMicros(잔액, 단가)`다 — 검증: 통합 테스트 [사용자 결정]

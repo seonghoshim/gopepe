@@ -30,6 +30,7 @@ import {
   getNetworkFeeKind,
   getNetworkFeeNote,
   getNetworkFeeSeverity,
+  getExactOutputNetworkFeeValueWei,
   getNetworkFeeValueWei,
   isEthLikeToken,
   isEthShortage,
@@ -44,7 +45,7 @@ import { useBatchCapability } from "./batch-capability-provider";
 import { useSelectedChain } from "./selected-chain-provider";
 import { useSwapExecution } from "./swap-execution-provider";
 import { useSwapForm, useSwapFormBalances } from "./swap-form-provider";
-import { useSwapQuote } from "./swap-quote-provider";
+import { useSwapQuote, useSwapTradeQuote } from "./swap-quote-provider";
 import { useSwapUsdPrices } from "./swap-usd-price-provider";
 import { type TokenAllowanceState, useTokenAllowance } from "./token-allowance-provider";
 
@@ -66,14 +67,31 @@ const NetworkFeeNoteContext = createContext<NetworkFeeNote | null | undefined>(u
  * - ETH 단가: 보내는·받는 칸이 ETH·WETH이면 그 칸 단가 상태를 쓰고, 아니면 여기서만 ETH 단가를 읽는다(DoD-14, DoD-41).
  * - ETH 잔액: 한쪽이 ETH면 그 칸 카드 잔액을 쓰고, 아니면 카드 잔액 키로 60초마다 읽는다(DoD-34, DoD-39).
  * 체인은 모두 선택 체인이다(EC-15).
+ * 받는 금액 지정(`exact-out`, exact-output 스펙 AC-017·025·029)이면
+ * - 주 버튼 상태는 `exactOut`(지정 받는 금액, 최대 지불량)으로 다시 계산한다.
+ * - 추정 요청은 `buildNetworkFeeTxRequest`의 `exact-out` 변형(V3), 0x는 응답 `transaction` 그대로다.
+ *   approve 비교 금액은 최대 지불량이다.
+ * - 추정 키의 금액은 지정 받는 금액이다. 최대 지불량·예상 보낼 양·0x 견적은 `latestRef`로 읽어 갱신으로
+ *   최대 지불량만 바뀌면 다시 추정하지 않는다(F10 DoD-35·36 대응).
+ * - ETH 부족의 `valueWei`는 `getExactOutputNetworkFeeValueWei`로 매 렌더 다시 계산한다.
+ * - 수수료 등급 비율은 예상 보낼 양(`useSwapTradeQuote().amountInRaw`) 기준이다.
  */
 export function NetworkFeeProvider({ children }: { children: ReactNode }) {
   const { status: walletStatus, address: account } = useWalletRestore();
   const { phase } = useSwapExecution();
   const { available: batchAvailable } = useBatchCapability();
-  const { chainId, tokenIn, tokenOut, amountInRaw } = useSwapForm();
+  const { chainId, tokenIn, tokenOut, amountInRaw: formAmountInRaw } = useSwapForm();
   const balances = useSwapFormBalances();
   const quote = useSwapQuote();
+  const tradeQuote = useSwapTradeQuote();
+  const isExactOut = tradeQuote.tradeType === "exact-out";
+  // 받는 금액 지정일 때의 지정 받는 금액과 최대 지불량. `exact-in`이면 `null`이다.
+  const amountOutRaw = isExactOut ? tradeQuote.amountOutRaw : null;
+  const amountInMaximum = isExactOut ? tradeQuote.amountInMaximum : null;
+  // 추정 키·요청의 금액. `exact-in`은 지정 보내는 금액, `exact-out`은 지정 받는 금액(wrap·unwrap 금액과 같다)이다.
+  const amountInRaw = isExactOut ? amountOutRaw : formAmountInRaw;
+  // 수수료 등급 비율의 분모. `exact-out`이면 예상 보낼 양(success면 `quote.amountIn`, wrap이면 지정 받는 금액)이다(AC-017).
+  const ratioAmountRaw = isExactOut ? tradeQuote.amountInRaw : formAmountInRaw;
   const amountOutMinimum = useAmountOutMinimum();
   const allowanceContext = useTokenAllowance();
   const usdPrices = useSwapUsdPrices();
@@ -121,31 +139,55 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
       amountOutMinimum,
       allowance,
       batchAvailable,
+      ...(isExactOut ? { exactOut: { amountOutRaw, amountInMaximum } } : {}),
     }),
   );
 
   const stateKind = getNetworkFeeKind(primaryState);
+  // `exact-out`의 approve·swap은 최대 지불량(approve 비교 금액, V3 `amountInMaximum`)이 있어야 조립할 수 있다.
+  const exactOutReady =
+    !isExactOut ||
+    (((stateKind !== "approve" && stateKind !== "swap") || amountInMaximum !== null) &&
+      ratioAmountRaw !== null);
   const kind =
-    stateKind !== null && account !== undefined && tokenIn && tokenOut && amountInRaw !== null
+    stateKind !== null &&
+    account !== undefined &&
+    tokenIn &&
+    tokenOut &&
+    amountInRaw !== null &&
+    exactOutReady
       ? stateKind
       : null;
   const note = kind !== null ? getNetworkFeeNote(primaryState) : null;
 
-  // 추정 시점의 최신 최소 수령량·allowance·0x 견적(`transaction`·`allowanceTarget`). 키에 넣지 않는다(DoD-35).
-  const latestRef = useRef({ amountOutMinimum, allowance: allowance.allowance, zeroExQuote });
+  // 추정 시점의 최신 최소 수령량·최대 지불량·allowance·0x 견적(`transaction`·`allowanceTarget`).
+  // 키에 넣지 않는다(DoD-35, exact-output AC-025).
+  const latestRef = useRef({
+    amountOutMinimum,
+    amountInMaximum,
+    allowance: allowance.allowance,
+    zeroExQuote,
+  });
   useLayoutEffect(() => {
-    latestRef.current = { amountOutMinimum, allowance: allowance.allowance, zeroExQuote };
+    latestRef.current = {
+      amountOutMinimum,
+      amountInMaximum,
+      allowance: allowance.allowance,
+      zeroExQuote,
+    };
   });
 
   let estimateInput: NetworkFeeEstimateInput | null = null;
   if (kind !== null && account !== undefined && tokenIn && tokenOut && amountInRaw !== null) {
+    // approve 비교 금액. `exact-out`이면 최대 지불량이다(AC-020).
+    const approveCompareRaw = isExactOut ? amountInMaximum : amountInRaw;
     const approveAmount =
-      kind === "approve" && allowance.allowance !== null
+      kind === "approve" && allowance.allowance !== null && approveCompareRaw !== null
         ? getApproveAmount({
             chainId,
             token: tokenIn.address,
             allowance: allowance.allowance,
-            amountInRaw,
+            amountInRaw: approveCompareRaw,
           })
         : null;
     estimateInput = {
@@ -161,14 +203,19 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
           : null,
       amountInRaw,
       approveAmount,
+      ...(isExactOut ? { exactOutAmountRaw: amountInRaw } : {}),
     };
   }
 
   const buildRequest = useCallback((input: NetworkFeeEstimateInput): NetworkFeeTxRequest => {
     const latest = latestRef.current;
+    const isExactOutInput = input.exactOutAmountRaw !== undefined;
     switch (input.kind) {
-      case "approve":
+      case "approve": {
         if (latest.allowance === null) throw new Error("allowance is not loaded");
+        // approve 비교 금액. `exact-out`이면 추정 시점의 최대 지불량이다(exact-output AC-020·025).
+        const compareRaw = isExactOutInput ? latest.amountInMaximum : input.amountInRaw;
+        if (compareRaw === null) throw new Error("amount in maximum is not ready");
         // 0x 경로 approve는 응답 `allowanceTarget` 대상이다(zerox-quote DoD-18).
         if (input.source === "0x") {
           const allowanceTarget = latest.zeroExQuote?.allowanceTarget ?? null;
@@ -179,7 +226,7 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
             token: input.tokenIn,
             allowanceTarget,
             allowance: latest.allowance,
-            amountInRaw: input.amountInRaw,
+            amountInRaw: compareRaw,
           });
         }
         return buildNetworkFeeTxRequest({
@@ -187,14 +234,33 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
           chainId: input.chainId,
           token: input.tokenIn,
           allowance: latest.allowance,
-          amountInRaw: input.amountInRaw,
+          amountInRaw: compareRaw,
         });
+      }
       case "swap":
         // 0x 경로 swap은 응답 `transaction`(to·data·value)을 추정하고 응답 `gas`는 쓰지 않는다(zerox-quote DoD-22).
         if (input.source === "0x") {
           const transaction = latest.zeroExQuote?.transaction;
           if (transaction === undefined) throw new Error("0x transaction is not ready");
           return buildZeroExNetworkFeeTxRequest({ kind: "swap", transaction });
+        }
+        // `exact-out` V3는 실제 보낼 exactOutputSingle 트랜잭션이다(exact-output AC-025).
+        if (input.exactOutAmountRaw !== undefined) {
+          if (input.feeTier === null || latest.amountInMaximum === null) {
+            throw new Error("swap quote is not ready");
+          }
+          return buildNetworkFeeTxRequest({
+            kind: "swap",
+            tradeType: "exact-out",
+            chainId: input.chainId,
+            tokenIn: { address: input.tokenIn },
+            tokenOut: { address: input.tokenOut },
+            fee: input.feeTier,
+            account: input.account,
+            amountOut: input.exactOutAmountRaw,
+            amountInMaximum: latest.amountInMaximum,
+            deadline: getSwapDeadline(Date.now()),
+          });
         }
         if (input.feeTier === null || latest.amountOutMinimum === null) {
           throw new Error("swap quote is not ready");
@@ -244,19 +310,28 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
   const inPrice = usdPrices.in;
 
   const value = useMemo<NetworkFeeState>(() => {
-    if (kind === null || amountInRaw === null) return IDLE;
+    if (kind === null || amountInRaw === null || ratioAmountRaw === null) return IDLE;
 
-    const valueWei = getNetworkFeeValueWei({ kind, isEthIn, amountInRaw });
+    // `exact-out`은 실제 보낼 트랜잭션의 value다(V3 최대 지불량, 0x `transaction.value`, wrap 지정 금액, AC-025·029).
+    const valueWei = isExactOut
+      ? getExactOutputNetworkFeeValueWei({
+          kind,
+          isEthIn,
+          quote: quote.status === "success" ? quote.quote : null,
+          amountInMaximum,
+          amountOutRaw,
+        })
+      : getNetworkFeeValueWei({ kind, isEthIn, amountInRaw });
 
     if (estimate.data !== undefined && gasPrice.data !== undefined) {
       const feeWei = estimate.data.gas * gasPrice.data + (estimate.data.l1Fee ?? 0n);
       const usdMicros = ethPrice.status === "success" ? toUsdMicros(feeWei, ethPrice.price) : null;
       const amountInUsdMicros =
-        inPrice.status === "success" ? toUsdMicros(amountInRaw, inPrice.price) : null;
+        inPrice.status === "success" ? toUsdMicros(ratioAmountRaw, inPrice.price) : null;
       const { severity, ratioPercent } = getNetworkFeeSeverity({
         feeWei,
         feeUsdMicros: usdMicros,
-        amountInRaw,
+        amountInRaw: ratioAmountRaw,
         amountInUsdMicros,
         isEthLikeIn,
       });
@@ -277,6 +352,11 @@ export function NetworkFeeProvider({ children }: { children: ReactNode }) {
   }, [
     kind,
     amountInRaw,
+    ratioAmountRaw,
+    isExactOut,
+    quote,
+    amountInMaximum,
+    amountOutRaw,
     isEthIn,
     isEthLikeIn,
     estimate.data,

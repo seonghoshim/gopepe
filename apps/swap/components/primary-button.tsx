@@ -5,6 +5,7 @@ import { LoaderCircleIcon, WalletIcon } from "lucide-react";
 import { useConnectModal } from "@/components/connect-modal";
 import { Button } from "@/components/ui/button";
 import { RESTORING_LABEL } from "@/components/wallet-button";
+import { useAmountInMaximum } from "@/hooks/use-amount-in-maximum";
 import { useAmountOutMinimum } from "@/hooks/use-amount-out-minimum";
 import { useWalletRestore } from "@/hooks/use-wallet-restore";
 import {
@@ -55,10 +56,11 @@ const baseClassName =
 export function PrimaryButton() {
   const wallet = useWalletRestore();
   const { openConnectModal } = useConnectModal();
-  const { tokenIn, tokenOut, amountInRaw } = useSwapForm();
+  const { tokenIn, tokenOut, amountInRaw, tradeType, amountOutRaw } = useSwapForm();
   const balances = useSwapFormBalances();
   const quote = useSwapQuote();
   const amountOutMinimum = useAmountOutMinimum();
+  const amountInMaximum = useAmountInMaximum();
   const allowance = useTokenAllowance();
   const { phase, approve, swap, wrap, unwrap, batch } = useSwapExecution();
   const { available: batchAvailable } = useBatchCapability();
@@ -94,6 +96,7 @@ export function PrimaryButton() {
 
   // `SwapExecutionProvider`가 실행 가능 여부를 판정할 때와 같은 입력으로 판정한다.
   // 잔액을 모르면(`null`) 잔액 부족을 판정하지 않는다.
+  // 받는 금액 지정이면 `exactOut`을 넘겨 최대 지불량 기준으로 판정한다(exact-output AC-018~020).
   const buttonState = getPrimaryButtonState(
     getPrimaryButtonStateParams({
       walletStatus: wallet.status,
@@ -106,6 +109,7 @@ export function PrimaryButton() {
       amountOutMinimum,
       allowance,
       batchAvailable,
+      exactOut: tradeType === "exact-out" ? { amountOutRaw, amountInMaximum } : undefined,
     }),
   );
 

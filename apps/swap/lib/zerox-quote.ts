@@ -82,16 +82,84 @@ export function buildZeroExQuoteRequest({
   };
 }
 
+// 받는 금액 지정 0x 요청(exact-output 스펙 AC-009). `sellAmount` 대신 `buyAmount`(지정 받는 금액)를 보낸다.
+export type ZeroExBuyQuoteRequest = {
+  tradeType: "exact-out";
+  chainId: SupportedChainId;
+  // `taker`가 있으면 `quote`, 없으면 `price`다(F13 DoD-1·4).
+  endpoint: ZeroExEndpoint;
+  // 0x 표기 주소(ETH는 `ZEROX_NATIVE_TOKEN_ADDRESS`).
+  sellToken: Address;
+  buyToken: Address;
+  buyAmount: bigint;
+  slippagePpm: number;
+  // 연결 계정. 미연결이면 `null`이다.
+  taker: Address | null;
+};
+
+// 두 방향의 0x 요청. `tradeType`이 `"exact-out"`이면 받는 금액 지정, 없으면 보내는 금액 지정이다.
+export type ZeroExAnyQuoteRequest = ZeroExQuoteRequest | ZeroExBuyQuoteRequest;
+
+/**
+ * 받는 금액 지정 0x 요청이면 참이다.
+ */
+export function isZeroExBuyQuoteRequest(
+  request: ZeroExAnyQuoteRequest,
+): request is ZeroExBuyQuoteRequest {
+  return "tradeType" in request && request.tradeType === "exact-out";
+}
+
+export type ZeroExBuyQuoteRequestParams = {
+  chainId: SupportedChainId;
+  tokenIn: Pick<Token, "address">;
+  tokenOut: Pick<Token, "address">;
+  // 지정 받는 금액.
+  amountOutRaw: bigint;
+  slippageBps: SlippageBps;
+  // 연결 계정. 미연결이면 `null`.
+  taker: Address | null;
+};
+
+/**
+ * 받는 금액 지정 0x 요청. 연결 계정이 있으면 `quote`(`taker` = 연결 계정), 없으면 `price`다(exact-output 스펙 AC-009).
+ * `slippagePpm`은 보내는 금액 지정과 같은 변환이다(F13 DoD-8).
+ */
+export function buildZeroExBuyQuoteRequest({
+  chainId,
+  tokenIn,
+  tokenOut,
+  amountOutRaw,
+  slippageBps,
+  taker,
+}: ZeroExBuyQuoteRequestParams): ZeroExBuyQuoteRequest {
+  return {
+    tradeType: "exact-out",
+    chainId,
+    endpoint: taker === null ? "price" : "quote",
+    sellToken: getZeroExTokenAddress(tokenIn),
+    buyToken: getZeroExTokenAddress(tokenOut),
+    buyAmount: amountOutRaw,
+    slippagePpm: slippageBpsToPpm(slippageBps),
+    taker,
+  };
+}
+
 /**
  * 0x 프록시 요청 쿼리(§4.1 허용 쿼리). `taker`는 `quote`일 때만 싣는다. 체인은 경로로 정해진다.
+ * 받는 금액 지정 요청은 `sellAmount` 자리에 `buyAmount`를 싣고 `sellAmount`는 싣지 않는다(exact-output 스펙 AC-009).
+ * 보내는 금액 지정 요청의 쿼리 이름과 순서는 그대로다.
  */
-export function buildZeroExQuerySearchParams(request: ZeroExQuoteRequest): URLSearchParams {
+export function buildZeroExQuerySearchParams(request: ZeroExAnyQuoteRequest): URLSearchParams {
   const params = new URLSearchParams({
     sellToken: request.sellToken,
     buyToken: request.buyToken,
-    sellAmount: request.sellAmount.toString(),
-    slippagePpm: request.slippagePpm.toString(),
   });
+  if (isZeroExBuyQuoteRequest(request)) {
+    params.set("buyAmount", request.buyAmount.toString());
+  } else {
+    params.set("sellAmount", request.sellAmount.toString());
+  }
+  params.set("slippagePpm", request.slippagePpm.toString());
   if (request.endpoint === "quote" && request.taker !== null) {
     params.set("taker", request.taker);
   }
@@ -101,7 +169,7 @@ export function buildZeroExQuerySearchParams(request: ZeroExQuoteRequest): URLSe
 /**
  * 0x 프록시 요청 URL(경로 + 쿼리).
  */
-export function getZeroExQuoteUrl(request: ZeroExQuoteRequest): string {
+export function getZeroExQuoteUrl(request: ZeroExAnyQuoteRequest): string {
   return `${getZeroExProxyPath(request.chainId, request.endpoint)}?${buildZeroExQuerySearchParams(request).toString()}`;
 }
 
@@ -187,34 +255,83 @@ function parseTransaction(value: unknown): ZeroExTransaction | null {
   return { to, data: value.data as Hex, value: amount };
 }
 
+// 응답 금액 검증 결과. 받는 금액 지정이면 `amountIn`(예상 보낼 양)·`amountInMaximum`(최대 지불량)이 있다.
+type ZeroExParsedAmounts = {
+  amountOut: bigint;
+  minBuyAmount: bigint;
+  amountIn?: bigint;
+  amountInMaximum?: bigint;
+};
+
+// 보내는 금액 지정: 응답 `sellAmount` = 요청 `sellAmount`(EC-6), `buyAmount`·`minBuyAmount`는 정수 문자열.
+function parseExactInAmounts(
+  json: Record<string, unknown>,
+  request: ZeroExQuoteRequest,
+): ZeroExParsedAmounts | null {
+  const sellAmount = asUint(json.sellAmount);
+  if (sellAmount === null || sellAmount !== request.sellAmount) return null;
+
+  const buyAmount = asUint(json.buyAmount);
+  const minBuyAmount = asUint(json.minBuyAmount);
+  if (buyAmount === null || minBuyAmount === null) return null;
+  return { amountOut: buyAmount, minBuyAmount };
+}
+
+// 받는 금액 지정(exact-output 스펙 §4.2, EC-05): 응답 `buyAmount` = 요청 `buyAmount`이고,
+// `sellAmount`·`maxSellAmount`는 0보다 큰 정수 문자열이며 `maxSellAmount` ≥ `sellAmount`다.
+// 받는 양이 고정이라 `minBuyAmount`는 읽지 않고 `buyAmount`로 채운다.
+function parseExactOutAmounts(
+  json: Record<string, unknown>,
+  request: ZeroExBuyQuoteRequest,
+): ZeroExParsedAmounts | null {
+  const buyAmount = asUint(json.buyAmount);
+  if (buyAmount === null || buyAmount !== request.buyAmount) return null;
+
+  const sellAmount = asUint(json.sellAmount);
+  const maxSellAmount = asUint(json.maxSellAmount);
+  if (sellAmount === null || maxSellAmount === null) return null;
+  if (sellAmount <= 0n || maxSellAmount <= 0n) return null;
+  if (maxSellAmount < sellAmount) return null;
+  return {
+    amountOut: buyAmount,
+    minBuyAmount: buyAmount,
+    amountIn: sellAmount,
+    amountInMaximum: maxSellAmount,
+  };
+}
+
 /**
  * 0x 응답 JSON을 요청에 대해 파싱·검증한다.
  * - `liquidityAvailable: false`이면 유동성 없음이다(EC-9).
- * - 보내는 토큰·받는 토큰·보내는 금액이 요청과 다르면 검증 실패다. 체인은 비교하지 않는다(EC-6).
+ * - 보내는 토큰·받는 토큰이 요청과 다르면 검증 실패다. 체인은 비교하지 않는다(EC-6).
+ * - 보내는 금액 지정이면 보내는 금액이 요청과 달라도 검증 실패다(EC-6).
+ * - 받는 금액 지정이면 받는 금액이 요청과 다르거나, `sellAmount`·`maxSellAmount`가 0보다 큰 정수 문자열이 아니거나,
+ *   `maxSellAmount` < `sellAmount`이면 검증 실패다(exact-output 스펙 §4.2, EC-05).
+ *   결과 quote의 `amountIn`은 `sellAmount`, `amountInMaximum`은 `maxSellAmount`, `minBuyAmount`는 `buyAmount`다.
  * - 보내는 토큰이 ERC-20이면 `allowanceTarget`이 허용 목록 안이어야 한다. ETH이면 검사하지 않고 `null`로 둔다(EC-7).
  * - `quote` 응답은 `transaction`이 있어야 하고 `transaction.to`가 허용 목록 안이어야 한다(EC-7).
  *   `price` 응답은 `transaction`을 보지 않는다(EC-26).
  */
 export function parseZeroExQuoteResponse(
   json: unknown,
-  request: ZeroExQuoteRequest,
+  request: ZeroExAnyQuoteRequest,
 ): ZeroExParseResult {
   if (!isRecord(json)) return INVALID;
   if (json.liquidityAvailable === false) return { status: "no-liquidity" };
   if (json.liquidityAvailable !== true) return INVALID;
 
-  // EC-6: 토큰·보내는 금액 일치.
+  // EC-6: 토큰 일치.
   const sellToken = asAddress(json.sellToken);
   const buyToken = asAddress(json.buyToken);
-  const sellAmount = asUint(json.sellAmount);
-  if (sellToken === null || buyToken === null || sellAmount === null) return INVALID;
+  if (sellToken === null || buyToken === null) return INVALID;
   if (!isSameAddress(sellToken, request.sellToken)) return INVALID;
   if (!isSameAddress(buyToken, request.buyToken)) return INVALID;
-  if (sellAmount !== request.sellAmount) return INVALID;
 
-  const buyAmount = asUint(json.buyAmount);
-  const minBuyAmount = asUint(json.minBuyAmount);
-  if (buyAmount === null || minBuyAmount === null) return INVALID;
+  // EC-6·exact-output EC-05: 지정 금액 일치와 금액 형식.
+  const amounts = isZeroExBuyQuoteRequest(request)
+    ? parseExactOutAmounts(json, request)
+    : parseExactInAmounts(json, request);
+  if (amounts === null) return INVALID;
 
   // EC-7: ERC-20 입력의 allowanceTarget.
   let allowanceTarget: Address | null = null;
@@ -232,12 +349,14 @@ export function parseZeroExQuoteResponse(
 
   const quote: ZeroExParsedQuote = {
     source: "0x",
-    amountOut: buyAmount,
-    minBuyAmount,
+    amountOut: amounts.amountOut,
+    minBuyAmount: amounts.minBuyAmount,
     fills,
     tokens,
     allowanceTarget,
   };
+  if (amounts.amountIn !== undefined) quote.amountIn = amounts.amountIn;
+  if (amounts.amountInMaximum !== undefined) quote.amountInMaximum = amounts.amountInMaximum;
 
   // route-panel EC-04: 블록 번호는 표시용이다. 형식이 맞지 않으면 생략하고 검증 결과는 바꾸지 않는다.
   const blockNumber = asUint(json.blockNumber);

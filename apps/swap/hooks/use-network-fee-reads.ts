@@ -34,14 +34,19 @@ export type NetworkFeeEstimateInput = {
   tokenOut: Address;
   // swap의 견적 fee tier. 그 밖의 kind는 `null`이다.
   feeTier: FeeTier | null;
+  // 보내는 금액. 받는 금액 지정(`exact-out`)이면 지정 받는 금액(wrap·unwrap 금액과 같은 값)이다.
   amountInRaw: bigint;
   // approve의 금액(`getApproveAmount`). 그 밖의 kind는 `null`이다.
   approveAmount: bigint | null;
+  // 받는 금액 지정(`exact-out`)일 때만 둔다. 지정 받는 금액이다(exact-output 스펙 AC-025).
+  // 최대 지불량·예상 보낼 양·0x `transaction`은 키에 넣지 않고 추정 시점의 최신 값을 쓴다(F10 DoD-35 대응).
+  exactOutAmountRaw?: bigint;
 };
 
 /**
- * 추정 쿼리 키(키 상수, 체인, 계정, kind, 경로 source, 보내는·받는 토큰, fee tier, `amountInRaw`, approve 금액).
- * 추정하지 않으면(`null`) 키 상수 뒤가 모두 `null`이다.
+ * 추정 쿼리 키(키 상수, 체인, 계정, kind, 경로 source, 보내는·받는 토큰, fee tier, 금액, approve 금액).
+ * 금액 칸은 `exact-in`이면 `amountInRaw` 10진 문자열, `exact-out`이면 `exact-out:${지정 받는 금액}`이다
+ * (exact-output 스펙 AC-025·028). 추정하지 않으면(`null`) 키 상수 뒤가 모두 `null`이다.
  */
 export function getNetworkFeeEstimateQueryKey(input: NetworkFeeEstimateInput | null) {
   return [
@@ -53,7 +58,11 @@ export function getNetworkFeeEstimateQueryKey(input: NetworkFeeEstimateInput | n
     input?.tokenIn ?? null,
     input?.tokenOut ?? null,
     input?.feeTier ?? null,
-    input === null ? null : input.amountInRaw.toString(),
+    input === null
+      ? null
+      : input.exactOutAmountRaw !== undefined
+        ? `exact-out:${input.exactOutAmountRaw.toString()}`
+        : input.amountInRaw.toString(),
     input?.approveAmount == null ? null : input.approveAmount.toString(),
   ] as const;
 }

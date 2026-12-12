@@ -3,7 +3,12 @@ import type { PriceImpactSeverity } from "@/lib/quote-format";
 import type { SwapQuoteState, SwapQuoteStatus } from "@/lib/swap-quote";
 
 import { getPriceImpactSeverity } from "@/lib/quote-format";
-import { type SwapInputState, getSwapInputState } from "@/lib/swap-input-state";
+import {
+  type SwapInputState,
+  getExactOutputRequiredAmount,
+  getExactOutputSwapInputState,
+  getSwapInputState,
+} from "@/lib/swap-input-state";
 import { isNativeToken } from "@/lib/token-amount";
 
 // 주 버튼 상태(F7 스펙 §4.3 `primary-button[data-state]`, 21개에 batch-calls 스펙 §4.1의 2개를 더한 23개).
@@ -166,12 +171,25 @@ export type PrimaryButtonSourceParams = {
   allowance: { status: TokenAllowanceStatus; allowance: bigint | null };
   // `PrimaryButtonStateParams.batchAvailable`과 같다. 없으면 `false`다.
   batchAvailable?: boolean;
+  // 받는 금액 지정(`exact-out`)일 때만 넘긴다. 없으면 `exact-in` 판정 그대로다(exact-output 스펙 AC-028).
+  exactOut?: PrimaryButtonExactOutputParams;
+};
+
+export type PrimaryButtonExactOutputParams = {
+  // 지정 받는 금액. 빈 값·`.`이면 `null`.
+  amountOutRaw: bigint | null;
+  // `useAmountInMaximum()`. 견적 `success`가 아니면 `null`.
+  amountInMaximum: bigint | null;
 };
 
 /**
  * 화면의 원래 값(토큰·금액·잔액, 견적, 최소 수령량, allowance)으로 `getPrimaryButtonState`의 입력을 만든다.
  * 입력 상태는 `getSwapInputState`, 보내는 토큰이 ETH인지는 `isNativeToken`, 등급은 `getPriceImpactSeverity`로 정한다.
  * 가격 영향이 `null`(0x 경로 알 수 없음)이면 등급은 `null`이라 `price-impact-too-high`로 막지 않는다(zerox-quote EC-16, DoD-17).
+ * `exactOut`이 있으면(exact-output 스펙 AC-018~020·026, AC-029, EC-04·09)
+ * - 입력 상태: `getExactOutputSwapInputState`(비교 금액 `getExactOutputRequiredAmount`, 견적 `success`·`wrap`에서만)
+ * - `amountOutMinimum`: `null`(`amount-too-small`을 판정하지 않는다)
+ * - `amountInRaw`(allowance 비교 금액): 견적 `wrap`이면 지정 받는 금액, 그 밖에는 최대 지불량
  */
 export function getPrimaryButtonStateParams({
   walletStatus,
@@ -184,11 +202,11 @@ export function getPrimaryButtonStateParams({
   amountOutMinimum,
   allowance,
   batchAvailable = false,
+  exactOut,
 }: PrimaryButtonSourceParams): PrimaryButtonStateParams {
-  return {
+  const common = {
     walletStatus,
     phase,
-    inputState: getSwapInputState({ tokenIn, tokenOut, amountInRaw, balanceInRaw }),
     quoteStatus: quote.status,
     isEthIn: tokenIn !== null && isNativeToken(tokenIn),
     // 0x 경로 가격 영향을 알 수 없으면(`null`) 등급도 없다(zerox-quote EC-16·27).
@@ -196,10 +214,37 @@ export function getPrimaryButtonStateParams({
       quote.status === "success" && quote.quote.priceImpactBps !== null
         ? getPriceImpactSeverity(quote.quote.priceImpactBps)
         : null,
-    amountOutMinimum,
     allowanceStatus: allowance.status,
     allowance: allowance.allowance,
-    amountInRaw,
     batchAvailable,
+  };
+
+  if (exactOut !== undefined) {
+    const { amountOutRaw, amountInMaximum } = exactOut;
+    const requiredAmountRaw = getExactOutputRequiredAmount({
+      quote,
+      tokenIn,
+      amountInMaximum,
+      amountOutRaw,
+    });
+    return {
+      ...common,
+      inputState: getExactOutputSwapInputState({
+        tokenIn,
+        tokenOut,
+        amountOutRaw,
+        requiredAmountRaw,
+        balanceInRaw,
+      }),
+      amountOutMinimum: null,
+      amountInRaw: quote.status === "wrap" ? amountOutRaw : amountInMaximum,
+    };
+  }
+
+  return {
+    ...common,
+    inputState: getSwapInputState({ tokenIn, tokenOut, amountInRaw, balanceInRaw }),
+    amountOutMinimum,
+    amountInRaw,
   };
 }

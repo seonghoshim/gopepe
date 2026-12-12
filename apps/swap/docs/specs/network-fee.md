@@ -1,7 +1,7 @@
 # 스펙: network-fee (네트워크 수수료 표시·경고)
 
 - 상태: 완료
-- 최종 갱신: 2026-11-24
+- 최종 갱신: 2026-12-10
 
 ## 1. 목표
 
@@ -76,7 +76,7 @@
 
 - DoD-22: `getNetworkFeeSeverity`는 수수료 ÷ 보내는 금액이 `NETWORK_FEE_WARNING_BPS`(500) 이상이면 `warning`을 돌려준다 — 검증: 단위 테스트 [제안 후 승인]
 - DoD-23: `getNetworkFeeSeverity`는 수수료 ÷ 보내는 금액이 500 bps 미만이면 `normal`을 돌려준다 — 검증: 단위 테스트 [제안 후 승인]
-- DoD-24: 보내는 토큰이 ETH·WETH이면 비율은 `feeWei`와 `amountInRaw`의 wei 비교로 정하고 USD 단가를 쓰지 않는다 — 검증: 단위 테스트, 통합 테스트 (단가 없음 stub) [제안 후 승인]
+- DoD-24: 보내는 토큰이 ETH·WETH이면 비율은 `feeWei`와 `amountInRaw`의 wei 비교로 정하고 USD 단가를 쓰지 않는다 — 검증: 단위 테스트, 통합 테스트 (단가 없음 stub) [제안 후 승인] → exact-output AC-017로 한정: `exact-in`에만 적용하고 `exact-out`은 `amountInRaw` 대신 예상 보낼 양(wrap이면 지정 받는 금액)과 비교한다
 - DoD-25: 보내는 토큰이 ETH·WETH가 아니면 비율은 수수료 USD micros ÷ 보내는 금액 USD micros로 정한다 — 검증: 단위 테스트 [제안 후 승인]
 - DoD-26: `ratioPercent`는 비율(%)을 버림한 정수다 — 검증: 단위 테스트 [제안 후 승인]
 - DoD-27: `severity=warning`이면 `network-fee[data-severity=warning]`이고 `network-fee-warning`이 있다 — 검증: 통합 테스트 [제안 후 승인]
@@ -85,16 +85,16 @@
 
 ### 3.4 ETH 부족 안내
 
-- DoD-30: `isEthShortage`는 ETH 잔액 < `feeWei` + `valueWei`(ETH 입력·wrap이면 보내는 금액, 그 밖은 0)이면 `true`다 — 검증: 단위 테스트 [제안 후 승인]
-- DoD-31: `isEthShortage`는 ETH 잔액 ≥ `feeWei` + `valueWei`이면 `false`다 — 검증: 단위 테스트 [제안 후 승인]
+- DoD-30: `isEthShortage`는 ETH 잔액 < `feeWei` + `valueWei`(ETH 입력·wrap이면 보내는 금액, 그 밖은 0)이면 `true`다 — 검증: 단위 테스트 [제안 후 승인] → exact-output AC-022·024·026으로 한정: `exact-in`에만 적용하고 `exact-out`은 `valueWei`가 실제 보낼 트랜잭션의 `value`다. V3 ETH 보내기는 최대 지불량, 0x ETH 보내기는 `transaction.value`(`/quote` 응답 전이면 `maxSellAmount`), wrap은 지정 받는 금액, 그 밖은 0이다
+- DoD-31: `isEthShortage`는 ETH 잔액 ≥ `feeWei` + `valueWei`이면 `false`다 — 검증: 단위 테스트 [제안 후 승인] → exact-output AC-022·024·026으로 한정: `exact-in`에만 적용하고 `exact-out`은 `valueWei`가 실제 보낼 트랜잭션의 `value`다(DoD-30 표기와 같다)
 - DoD-32: `ethShortage=true`이면 `network-fee-eth-shortage`가 있다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-33: ETH 부족 안내가 있어도 주 버튼의 `data-state`와 활성 여부는 안내가 없을 때와 같다 — 검증: 통합 테스트 [제안 후 승인]
 - DoD-34: 보내는·받는 토큰 중 하나가 ETH이면 ETH 부족 판정을 위해 추가 `eth_getBalance`를 보내지 않는다(카드 잔액 쿼리 키 공유) — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 
 ### 3.5 갱신과 요청 수
 
-- DoD-35: 견적의 15초 갱신으로 최소 수령량만 바뀌면 `eth_estimateGas`를 다시 보내지 않는다 — 검증: 통합 테스트 (fake clock, 요청 기록) [제안 후 승인]
-- DoD-36: 추정 키(`chainId, account, kind, tokenIn, tokenOut, fee tier, amountInRaw, approve amount`) 중 하나가 바뀌면 `eth_estimateGas`를 다시 보낸다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
+- DoD-35: 견적의 15초 갱신으로 최소 수령량만 바뀌면 `eth_estimateGas`를 다시 보내지 않는다 — 검증: 통합 테스트 (fake clock, 요청 기록) [제안 후 승인] → exact-output AC-025로 한정: `exact-in`에만 적용하고 `exact-out`은 15초 갱신으로 최대 지불량(V3 `amountInMaximum`과 ETH 보내기의 `value`)만 바뀌면 다시 보내지 않고, `isEthShortage`의 `valueWei`만 갱신된 값으로 다시 계산한다
+- DoD-36: 추정 키(`chainId, account, kind, tokenIn, tokenOut, fee tier, amountInRaw, approve amount`) 중 하나가 바뀌면 `eth_estimateGas`를 다시 보낸다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인] → exact-output AC-025로 한정: `exact-in`에만 적용하고 `exact-out`은 추정 키의 `amountInRaw` 자리에 지정 방향과 지정 받는 금액을 쓴다
 - DoD-37: `eth_gasPrice`는 체인별 하나의 쿼리로 `GAS_PRICE_REFETCH_MS`(60초)마다 다시 읽는다 — 검증: 통합 테스트 (fake clock, 요청 기록) [제안 후 승인]
 - DoD-38: 창 포커스로는 `eth_estimateGas`·`eth_gasPrice`를 다시 보내지 않는다 — 검증: 통합 테스트 (요청 기록) [제안 후 승인]
 - DoD-39: 양쪽 토큰이 모두 ETH가 아닐 때 F10을 위한 ETH 잔액은 카드 잔액 쿼리 키로 60초마다 읽는다 — 검증: 통합 테스트 (fake clock, 요청 기록) [제안 후 승인]
@@ -218,7 +218,7 @@ useNetworkFee(): NetworkFeeState;
 
 - EC-21: ETH 잔액이 0이면 추정이 `loading`·`error`여도 `ethShortage=true`다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인]
 - EC-22: ETH 잔액을 모르면 `ethShortage=false`다 — 검증: 단위 테스트 [제안 후 승인]
-- EC-23: ETH 입력 스왑·wrap에서 보내는 금액 + 수수료 > ETH 잔액이면 `ethShortage=true`다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인]
+- EC-23: ETH 입력 스왑·wrap에서 보내는 금액 + 수수료 > ETH 잔액이면 `ethShortage=true`다 — 검증: 단위 테스트, 통합 테스트 [제안 후 승인] → exact-output AC-022·024·026으로 한정: `exact-in`에만 적용하고 `exact-out`은 보내는 금액 대신 실제 보낼 트랜잭션의 `value`(V3 ETH 보내기는 최대 지불량, 0x는 `transaction.value`, wrap은 지정 받는 금액)로 판정한다
 - EC-24: approve 성공 뒤 F6 `tx-balance-notice`와 `network-fee-eth-shortage`가 함께 있을 수 있다 — 검증: 통합 테스트 [제안 후 승인]
 - EC-25: 수수료를 모르고(추정 `loading`·`error`) ETH 잔액이 0보다 크면 `ethShortage=false`다 — 검증: 단위 테스트 [제안 후 승인]
 

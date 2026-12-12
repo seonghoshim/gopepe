@@ -266,24 +266,25 @@ describe("금액 입력 — 사용자가 보낼 금액을 형식에 맞게 입�
 
   describe("받는 칸 금액 칸", () => {
     /**
-     * @spec DoD-33
-     * @given 앱이 Ethereum으로 렌더링됐고 받는 칸에 USDC가 선택돼 있다
-     * @when 받는 칸 amount-input에 `1`을 입력하려 한다
-     * @then 받는 칸 amount-input이 읽기 전용(readonly)이다
-     * @then 받는 칸 amount-input 값이 입력 전 값 그대로다
+     * @spec AC-001 AC-028
+     * 출처: apps/swap/docs/specs/exact-output.md (F2 DoD-33 대체)
+     * @ac AC-001 AC-028
+     * @given 앱이 Ethereum으로 미연결 렌더링됐고 받는 칸에 USDC가 선택돼 있다
+     * @when 받는 칸 amount-input에 `1`을 입력한다
+     * @then 받는 칸 amount-input의 readOnly가 false이고 값이 `1`이며, 받는 칸 token-field[data-specified]가 true, 보내는 칸 token-field[data-specified]가 false다
      */
     it(
-      "[DoD-33] 받는 칸 금액 칸은 사용자 입력을 받지 않는다",
+      "[AC-001][AC-028] 받는 칸 금액 칸은 사용자 입력을 받는다",
       async () => {
         await renderDisconnectedApp();
         await chooseToken("out", USDC);
-        const before = amountInput("out").value;
 
         typeInto(amountInput("out"), "1");
 
-        expect(amountInput("out").readOnly).toBe(true);
-        await settlePendingWork();
-        expect(amountInput("out").value).toBe(before);
+        expect(amountInput("out").readOnly).toBe(false);
+        await waitUntil(() => expect(amountInput("out").value).toBe("1"));
+        expect(field("out").getAttribute("data-specified")).toBe("true");
+        expect(field("in").getAttribute("data-specified")).toBe("false");
       },
       CASE_TIMEOUT_MS,
     );

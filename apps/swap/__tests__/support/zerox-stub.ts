@@ -12,6 +12,8 @@ import type { RpcFetchStub, StubCall } from "./rpc-fetch-stub";
 // - `route.fills[].proportionBps`는 문자열, `route.tokens`는 `{ address, symbol }`이고 보내는·받는 토큰을 포함한다
 // - `/price`에는 `transaction`이 없고 `/quote`에만 `transaction { to, data, gas, gasPrice, value }`가 있다
 // 기본 응답은 503(키 없음)이다(DoD-28: 기존 테스트는 `ZEROX_API_KEY`가 없는 환경이 된다).
+// exact-output §4.2: 쿼리에 `buyAmount`가 있으면(받는 금액 지정) `buyAmount`는 쿼리 값 그대로, `sellAmount`는 옵션 값,
+// `maxSellAmount`는 옵션 값(생략하면 sellAmount, null이면 필드 없음)이다. 쿼리에 `buyAmount`가 없으면(exact-in) 본문은 이전과 같다.
 
 export const ZEROX_PROXY_PREFIX = "/api/0x/";
 
@@ -79,14 +81,23 @@ export type ZeroxTransaction = {
 };
 
 export type ZeroxLiquidityOptions = {
-  // 받는 양(raw)
-  buyAmount: bigint | string;
-  // 최소 받는 양(raw). 생략하면 buyAmount × (1,000,000 − 요청 slippagePpm) / 1,000,000(slippagePpm이 없으면 0)
+  // 받는 양(raw). 보내는 금액 지정(쿼리에 sellAmount) 요청에는 필수다.
+  // 받는 금액 지정(쿼리에 buyAmount) 요청에는 쓰지 않고 쿼리의 buyAmount를 그대로 돌려준다
+  // (불일치 표본은 `zeroxLiquidityBody` 결과를 고쳐 `zeroxReply.json`으로 돌려준다).
+  buyAmount?: bigint | string;
+  // 최소 받는 양(raw). 생략하면 보내는 금액 지정은 buyAmount × (1,000,000 − 요청 slippagePpm) / 1,000,000
+  // (slippagePpm이 없으면 0), 받는 금액 지정은 buyAmount와 같다
   minBuyAmount?: bigint | string;
-  // 응답의 토큰·보내는 금액. 생략하면 요청 쿼리 값 그대로(EC-6 불일치 표본은 값을 넣는다)
+  // 응답의 토큰. 생략하면 요청 쿼리 값 그대로(EC-6 불일치 표본은 값을 넣는다)
   sellToken?: string;
   buyToken?: string;
+  // 응답의 보내는 금액(raw).
+  // - 보내는 금액 지정: 생략하면 요청 쿼리 sellAmount 그대로
+  // - 받는 금액 지정: 예상 보낼 양으로 필수다. 문자열이면 그 값 그대로(형식 오류 표본 포함)
   sellAmount?: bigint | string;
+  // 받는 금액 지정 응답의 최대 지불량(raw). 생략하면 sellAmount와 같고, 문자열이면 그 값 그대로(형식 오류 표본 포함),
+  // null이면 필드 자체를 넣지 않는다. 보내는 금액 지정 응답에는 쓰지 않는다
+  maxSellAmount?: bigint | string | null;
   // 생략하면 보내는 토큰이 ETH이면 null, 그 밖에는 `STUB_ALLOWANCE_HOLDER`
   allowanceTarget?: string | null;
   // 경유 토큰. `tokens`·`fills`를 생략했을 때 기본 경로를 만든다(보내는 토큰 → 경유 토큰들 → 받는 토큰)
@@ -137,6 +148,11 @@ function toBigInt(value: bigint | string): bigint {
   return typeof value === "bigint" ? value : BigInt(value);
 }
 
+// 양의 정수 문자열이 아니면(형식 오류 표본) `transaction.data` 인코딩에는 0을 쓴다.
+function toEncodableBigInt(value: string): bigint {
+  return /^\d+$/.test(value) ? BigInt(value) : 0n;
+}
+
 function sameAddress(a: string | undefined, b: string | undefined): boolean {
   return a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 }
@@ -171,6 +187,12 @@ export function zeroxLiquidityBody(
   options: ZeroxLiquidityOptions,
 ): Record<string, unknown> {
   const { query } = request;
+  if (query.buyAmount !== undefined) {
+    return zeroxExactOutLiquidityBody(request, options, query.buyAmount);
+  }
+  if (options.buyAmount === undefined) {
+    throw new Error("zerox-stub: buyAmount option is required for sellAmount (exact-in) requests");
+  }
   const sellToken = options.sellToken ?? query.sellToken ?? "";
   const buyToken = options.buyToken ?? query.buyToken ?? "";
   const sellAmount = toBigInt(options.sellAmount ?? query.sellAmount ?? "0");
@@ -244,6 +266,100 @@ export function zeroxLiquidityBody(
       gas: STUB_ZEROX_GAS,
       gasPrice: STUB_ZEROX_GAS_PRICE,
       value: nativeIn ? sellAmount.toString() : "0",
+      ...options.transaction,
+    } satisfies ZeroxTransaction;
+  }
+  return body;
+}
+
+// 받는 금액 지정(쿼리에 buyAmount) 응답 본문(exact-output §4.2). 필드 구성은 보내는 금액 지정 응답에 `maxSellAmount`를 더한 것이다.
+// - `buyAmount`는 쿼리 값 그대로, `sellAmount`는 옵션 값(필수), `maxSellAmount`는 옵션(생략 시 sellAmount, null이면 필드 없음)
+// - `/quote`의 `transaction.data`는 `fakeSwap(sellToken, sellAmount, buyToken, buyAmount)`, ETH 보내기면 `value`는 sellAmount
+function zeroxExactOutLiquidityBody(
+  request: Pick<ZeroxRequest, "endpoint" | "query">,
+  options: ZeroxLiquidityOptions,
+  requestBuyAmount: string,
+): Record<string, unknown> {
+  const { query } = request;
+  if (options.sellAmount === undefined) {
+    throw new Error("zerox-stub: sellAmount option is required for buyAmount (exact-out) requests");
+  }
+  const sellToken = options.sellToken ?? query.sellToken ?? "";
+  const buyToken = options.buyToken ?? query.buyToken ?? "";
+  const sellAmount = options.sellAmount.toString();
+  const maxSellAmount =
+    options.maxSellAmount === undefined ? sellAmount : options.maxSellAmount?.toString();
+  const buyAmount = requestBuyAmount;
+  const minBuyAmount =
+    options.minBuyAmount === undefined ? buyAmount : options.minBuyAmount.toString();
+  const nativeIn = sameAddress(sellToken, STUB_ZEROX_NATIVE_ADDRESS);
+  const via = options.via ?? [];
+  const path: ZeroxRouteToken[] = [
+    { address: sellToken, symbol: "SELL" },
+    ...via,
+    { address: buyToken, symbol: "BUY" },
+  ];
+  const fills =
+    options.fills ??
+    path.slice(1).map((to, index) => ({
+      from: path[index]!.address,
+      to: to.address,
+      source: STUB_ZEROX_FILL_SOURCE,
+      proportionBps: "10000",
+    }));
+
+  const body: Record<string, unknown> = {
+    blockNumber: options.blockNumber === undefined ? STUB_ZEROX_BLOCK_NUMBER : options.blockNumber,
+    buyAmount,
+    buyToken,
+    sellAmount,
+    sellToken,
+    maxSellAmount,
+    minBuyAmount,
+    liquidityAvailable: true,
+    allowanceTarget:
+      options.allowanceTarget === undefined
+        ? nativeIn
+          ? null
+          : STUB_ALLOWANCE_HOLDER
+        : options.allowanceTarget,
+    fees: { integratorFee: null, zeroExFee: null, gasFee: null },
+    gas: options.gas ?? STUB_ZEROX_GAS,
+    gasPrice: options.gasPrice ?? STUB_ZEROX_GAS_PRICE,
+    issues: {
+      allowance: null,
+      balance: null,
+      simulationIncomplete: false,
+      invalidSourcesPassed: [],
+    },
+    route: { fills: [...fills], tokens: [...(options.tokens ?? path)] },
+    totalNetworkFee: null,
+    zid: options.zid ?? STUB_ZEROX_ZID,
+  };
+  if (options.blockNumber === null) {
+    delete body.blockNumber;
+  }
+  if (maxSellAmount === undefined) {
+    delete body.maxSellAmount;
+  }
+
+  if (request.endpoint === "quote") {
+    const data = encodeFunctionData({
+      abi: stubZeroxExecutorAbi,
+      functionName: "fakeSwap",
+      args: [
+        (/^0x[0-9a-fA-F]{40}$/.test(sellToken) ? sellToken : STUB_ZEROX_NATIVE_ADDRESS) as Address,
+        toEncodableBigInt(sellAmount),
+        (/^0x[0-9a-fA-F]{40}$/.test(buyToken) ? buyToken : STUB_ZEROX_NATIVE_ADDRESS) as Address,
+        toEncodableBigInt(buyAmount),
+      ],
+    });
+    body.transaction = {
+      to: STUB_ALLOWANCE_HOLDER,
+      data,
+      gas: STUB_ZEROX_GAS,
+      gasPrice: STUB_ZEROX_GAS_PRICE,
+      value: nativeIn ? sellAmount : "0",
       ...options.transaction,
     } satisfies ZeroxTransaction;
   }

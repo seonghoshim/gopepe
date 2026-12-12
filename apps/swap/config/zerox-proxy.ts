@@ -7,10 +7,12 @@ export const ZEROX_ENDPOINTS = ["price", "quote"] as const;
 export type ZeroExEndpoint = (typeof ZEROX_ENDPOINTS)[number];
 
 // 상류로 전달하는 쿼리. 그 밖의 쿼리(클라이언트가 보낸 chainId 포함)는 버린다.
+// sellAmount(보내는 양 지정)와 buyAmount(받는 양 지정)는 정확히 하나만 온다.
 export const ZEROX_ALLOWED_QUERY = [
   "sellToken",
   "buyToken",
   "sellAmount",
+  "buyAmount",
   "slippagePpm",
   "taker",
 ] as const;
