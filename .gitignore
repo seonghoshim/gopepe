@@ -13,6 +13,9 @@ test-results
 
 # env files
 .env*.local
+.env
+.env.*
+!.env.example
 
 # claude code worktrees
 .claude/worktrees/
